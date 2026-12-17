@@ -222,6 +222,9 @@ npm test
 
 ## Screenshots & Demonstration
 
+### Demo Walkthrough Video
+- **[Watch / Download CloudPulse Demo Video (MP4)](docs/CloudPulse_Demo.mp4)**
+
 ### Landing Page
 ![CloudPulse Landing Page](docs/screenshots/homepage.png)
 
