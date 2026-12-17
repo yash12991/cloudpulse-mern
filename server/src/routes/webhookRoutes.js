@@ -60,6 +60,7 @@ router.post('/alert', async (req, res, next) => {
       runbookSteps: [{ step: `Inspect ${service.name} logs from webhook alert` }],
     });
 
+    await Service.findByIdAndUpdate(service._id, { lastWebhookAt: new Date() });
     await syncServiceHealth(service._id);
     return res.status(201).json(incident);
   } catch (err) {

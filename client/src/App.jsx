@@ -505,6 +505,11 @@ export default function App() {
                     <div className="service-sub">
                       <span className="env-tag">{svc.environment}</span>
                       <span>{svc.ownerTeam}</span>
+                      {svc.lastWebhookAt || svc.lastResponseTimeMs != null ? (
+                        <span className="connected-pill">Connected</span>
+                      ) : (
+                        <span className="pending-pill">Pending Setup</span>
+                      )}
                       {svc.lastResponseTimeMs != null && (
                         <span className="latency-pill">{svc.lastResponseTimeMs}ms</span>
                       )}

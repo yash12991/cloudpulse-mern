@@ -23,6 +23,7 @@ const serviceSchema = new mongoose.Schema(
       default: () => `cp_live_${crypto.randomBytes(12).toString('hex')}`,
     },
     lastCheckedAt: { type: Date, default: null },
+    lastWebhookAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },
   },
   { timestamps: true }
