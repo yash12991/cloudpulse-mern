@@ -25,7 +25,7 @@ router.post('/alert', async (req, res, next) => {
     }
 
     const webhookSecret = req.headers['x-webhook-secret'];
-    const expectedSecret = process.env.WEBHOOK_SECRET || 'cloudpulse-webhook-secret';
+    const expectedSecret = process.env.WEBHOOK_SECRET;
 
     const { serviceName, title, description, severity = 'P2-High' } = req.body;
     if (!title || !description) {
@@ -38,7 +38,7 @@ router.post('/alert', async (req, res, next) => {
       if (!service) {
         return res.status(401).json({ message: 'Invalid service API key.' });
       }
-    } else if (webhookSecret === expectedSecret) {
+    } else if (expectedSecret && webhookSecret === expectedSecret) {
       if (!serviceName) {
         return res.status(400).json({ message: 'serviceName is required when using x-webhook-secret.' });
       }

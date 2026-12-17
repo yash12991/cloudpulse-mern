@@ -7,6 +7,10 @@ function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
 }
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&');
+}
+
 /**
  * List incidents with optional filters and pagination (page, limit).
  */
@@ -21,7 +25,7 @@ export async function getIncidents(req, res, next) {
     if (severity && severity !== 'All') filter.severity = severity;
     if (service && service !== 'All') filter.service = service;
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       filter.$or = [{ title: regex }, { description: regex }, { rootCause: regex }];
     }
 

@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
 import { runAllHealthChecks, checkSingleService } from '../services/healthCheckService.js';
@@ -13,11 +14,25 @@ export async function getServices(req, res, next) {
       { $group: { _id: '$service', count: { $sum: 1 } } },
     ]);
 
+    const header = req.headers.authorization || '';
+    let isAuthenticated = false;
+    if (header.startsWith('Bearer ')) {
+      try {
+        jwt.verify(header.slice(7), process.env.JWT_SECRET || 'cloudpulse-dev-secret');
+        isAuthenticated = true;
+      } catch {
+        isAuthenticated = false;
+      }
+    }
+
     const countMap = new Map(activeCounts.map((item) => [item._id.toString(), item.count]));
-    const enriched = services.map((service) => ({
-      ...service,
-      activeIncidentCount: countMap.get(service._id.toString()) || 0,
-    }));
+    const enriched = services.map((service) => {
+      const { apiKey, ...publicFields } = service;
+      return {
+        ...(isAuthenticated ? service : publicFields),
+        activeIncidentCount: countMap.get(service._id.toString()) || 0,
+      };
+    });
 
     return res.json(enriched);
   } catch (err) {

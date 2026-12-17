@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertOctagon,
@@ -51,6 +51,7 @@ export default function App() {
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [setupService, setSetupService] = useState(null);
+  const dashboardRequestId = useRef(0);
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('cloudpulse_user');
@@ -66,12 +67,14 @@ export default function App() {
   };
 
   const loadDashboard = useCallback(async () => {
+    const requestId = ++dashboardRequestId.current;
     try {
       const [servicesData, incidentsData, statsData] = await Promise.all([
         api.getServices(),
         api.getIncidents(filters),
         api.getStats(),
       ]);
+      if (requestId !== dashboardRequestId.current) return;
       setError('');
       setServices(servicesData);
       setIncidents(incidentsData.incidents || []);
@@ -82,38 +85,17 @@ export default function App() {
       });
       setStats(statsData);
     } catch (err) {
-      setError(err.message || 'Failed to load dashboard data.');
+      if (requestId === dashboardRequestId.current) {
+        setError(err.message || 'Failed to load dashboard data.');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === dashboardRequestId.current) setLoading(false);
     }
   }, [filters]);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([api.getServices(), api.getIncidents(filters), api.getStats()])
-      .then(([servicesData, incidentsData, statsData]) => {
-        if (!active) return;
-        setError('');
-        setServices(servicesData);
-        setIncidents(incidentsData.incidents || []);
-        setPagination({
-          page: incidentsData.page || 1,
-          totalPages: incidentsData.totalPages || 1,
-          total: incidentsData.total ?? 0,
-        });
-        setStats(statsData);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err.message || 'Failed to load dashboard data.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [filters]);
+    loadDashboard();
+  }, [loadDashboard]);
 
   const handleAuthSuccess = async (mode, payload) => {
     const data = mode === 'login' ? await api.login(payload) : await api.register(payload);
@@ -201,6 +183,7 @@ export default function App() {
       );
     } catch (err) {
       setError(err.message);
+      throw err;
     }
   };
 
@@ -412,7 +395,7 @@ export default function App() {
                           style={{ padding: '4px 8px', fontSize: '0.72rem' }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSetupService(svc);
+                            requireSignedIn(() => setSetupService(svc));
                           }}
                           title="Setup Project (.env, API Key & AI Prompt)"
                           aria-label={`Setup ${svc.name}`}
