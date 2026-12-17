@@ -939,3 +939,7 @@ textarea:focus {
     width: 100%;
   }
 }
+
+.modal-card.modal-wide {
+  max-width: 620px;
+}

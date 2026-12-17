@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Key, Link2, Terminal } from 'lucide-react';
+import { Check, Copy, Terminal } from 'lucide-react';
 
 export default function SetupModal({ service, onClose }) {
   const [copiedField, setCopiedField] = useState('');
@@ -12,15 +12,12 @@ export default function SetupModal({ service, onClose }) {
   const parsedUrl = new URL(webhookUrl);
   const connectionUri = `${parsedUrl.protocol}//${slug}:${service.apiKey || 'cp_live_key'}@${parsedUrl.host}${parsedUrl.pathname}`;
 
-  const envSnippet = `CLOUDPULSE_URI=${connectionUri}
-CLOUDPULSE_WEBHOOK_URL=${webhookUrl}
-CLOUDPULSE_API_KEY=${service.apiKey || ''}`;
+  const envSnippet = `CLOUDPULSE_URI=${connectionUri}`;
 
   const agentPrompt = `Add CloudPulse error monitoring to this project using CLOUDPULSE_URI from .env:
-CLOUDPULSE_URI=${connectionUri}
 
 1. Add a GET /api/health endpoint returning HTTP 200 { "status": "ok" }.
-2. In the global error handler (5xx / unhandled errors), parse CLOUDPULSE_URI (username=service, password=apiKey) and POST to its origin+pathname with header "Authorization: Basic <base64(username:password)>" (or "x-api-key: <password>") and JSON body: { "title": "<error summary>", "description": "<error message>", "severity": "P1-Critical" }.`;
+2. In the global error handler (5xx / unhandled errors), parse process.env.CLOUDPULSE_URI (username = service slug, password = apiKey) and send a POST request to its origin + pathname with header "Authorization: Basic <base64(username:password)>" and JSON body: { "title": "<error summary>", "description": "<error message>", "severity": "P1-Critical" }.`;
 
   const copyText = async (label, value) => {
     await navigator.clipboard.writeText(value);
@@ -35,57 +32,11 @@ CLOUDPULSE_URI=${connectionUri}
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+      <section className="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
         <h2 id="setup-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Terminal size={18} />
           Setup Project: {service.name}
         </h2>
-
-        <div className="notes-grid">
-          <div className="form-group">
-            <label>Username (Service Slug)</label>
-            <input type="text" readOnly value={slug} />
-          </div>
-          <div className="form-group">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                <Key size={13} /> Password (API Key)
-              </label>
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{ padding: '2px 7px', fontSize: '0.72rem' }}
-                onClick={() => copyText('key', service.apiKey || '')}
-              >
-                {copiedField === 'key' ? <Check size={12} /> : <Copy size={12} />}
-                {copiedField === 'key' ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-            <input type="text" readOnly value={service.apiKey || 'Re-seed to generate key'} />
-          </div>
-        </div>
-
-        <div className="form-group">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Link2 size={13} /> CloudPulse Connection URI
-            </label>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => copyText('uri', connectionUri)}
-            >
-              {copiedField === 'uri' ? <Check size={13} /> : <Copy size={13} />}
-              {copiedField === 'uri' ? 'Copied' : 'Copy URI'}
-            </button>
-          </div>
-          <input
-            type="text"
-            readOnly
-            value={connectionUri}
-            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.78rem' }}
-          />
-        </div>
 
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -100,10 +51,10 @@ CLOUDPULSE_URI=${connectionUri}
             </button>
           </div>
           <textarea
-            rows={3}
+            rows={2}
             readOnly
             value={envSnippet}
-            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.76rem' }}
+            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}
           />
         </div>
 
@@ -119,7 +70,7 @@ CLOUDPULSE_URI=${connectionUri}
               {copiedField === 'prompt' ? 'Copied' : 'Copy Prompt'}
             </button>
           </div>
-          <textarea rows={5} readOnly value={agentPrompt} style={{ fontSize: '0.79rem' }} />
+          <textarea rows={7} readOnly value={agentPrompt} style={{ fontSize: '0.82rem', lineHeight: 1.5 }} />
         </div>
 
         <div className="modal-actions">
