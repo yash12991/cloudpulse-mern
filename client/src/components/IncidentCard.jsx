@@ -46,13 +46,15 @@ export default function IncidentCard({ incident, onUpdate, onToggleStep, onDelet
 
   const severityClass = incident.severity.toLowerCase().split('-')[0];
   const statusClass = incident.status.toLowerCase();
+  const issueKey = `CP-${String(incident._id || '').slice(-4).toUpperCase()}`;
 
   return (
     <article className={`incident-card severity-border-${severityClass}`}>
       <div className="incident-header">
         <div className="incident-badges">
+          <span className="jira-issue-key">{issueKey}</span>
           <span className={`badge badge-${severityClass}`}>{incident.severity}</span>
-          <span className={`badge status-${statusClass}`}>{incident.status}</span>
+          <span className={`badge status-${statusClass}`}>{incident.status.toUpperCase()}</span>
           {incident.service && (
             <span className="service-pill">
               {incident.service.name} · {incident.service.environment}

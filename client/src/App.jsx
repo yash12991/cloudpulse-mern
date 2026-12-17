@@ -318,14 +318,17 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <div className="glass-mesh" aria-hidden="true" />
+
       <header className="topbar">
         <div className="brand">
           <div className="brand-logo" style={{ padding: 0, border: 'none', background: 'none' }}>
-            <img src="/favicon.svg" alt="CloudPulse" width={40} height={40} />
+            <img src="/favicon.svg" alt="CloudPulse" width={34} height={34} />
           </div>
-          <div>
-            <h1>CloudPulse</h1>
-            <p>Incident &amp; Runbook Tracker</p>
+          <div className="jira-breadcrumb">
+            <span className="jira-project-name">CloudPulse</span>
+            <span className="jira-sep">/</span>
+            <h1>Incident Ops</h1>
           </div>
         </div>
 
@@ -354,26 +357,26 @@ export default function App() {
               disabled={checkingHealth || services.length === 0}
               title="Ping all services with a Health Check URL"
             >
-              <RefreshCw size={16} />
-              {checkingHealth ? 'Checking…' : 'Run Health Checks'}
+              <RefreshCw size={15} />
+              {checkingHealth ? 'Checking…' : 'Health Check'}
             </button>
             <button
               type="button"
               className="btn-secondary"
               onClick={() => requireSignedIn(() => setShowServiceModal(true))}
             >
-              <Server size={16} />
+              <Server size={15} />
               Register Service
             </button>
             <button
               type="button"
-              className="btn-primary"
+              className="btn-primary jira-create-btn"
               onClick={() => requireSignedIn(() => setShowIncidentModal(true))}
               disabled={services.length === 0}
-              title={services.length === 0 ? 'Register a service first' : 'Report a new incident'}
+              title={services.length === 0 ? 'Register a service first' : 'Create a new incident'}
             >
-              <Plus size={16} />
-              New Incident
+              <Plus size={15} />
+              Create
             </button>
           </div>
         </div>
@@ -385,45 +388,94 @@ export default function App() {
         </div>
       )}
 
-      <section className="stats-grid" aria-label="Operational summary">
-        <div className="stat-card">
-          <div className="stat-top">
-            <span className="stat-label">Active Incidents</span>
-            <Flame size={16} className="stat-icon" />
+      <div className="jira-workspace">
+        <aside className="jira-rail" aria-label="Incident queues">
+          <div className="jira-rail-section">
+            <span className="jira-rail-label">QUEUES</span>
+            <nav className="jira-rail-nav">
+              {statusTabs.map((tab) => {
+                const isActive = filters.status === tab.key && filters.severity === 'All';
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    className={`jira-rail-item ${isActive ? 'active' : ''}`}
+                    onClick={() =>
+                      setFilters((f) => ({ ...f, status: tab.key, severity: 'All', page: 1 }))
+                    }
+                  >
+                    <span>{tab.label === 'All' ? 'All Incidents' : tab.label}</span>
+                    <span className="jira-rail-count">{tab.count}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`jira-rail-item critical ${filters.severity === 'P1-Critical' ? 'active' : ''}`}
+                onClick={() =>
+                  setFilters((f) => ({ ...f, status: 'All', severity: 'P1-Critical', page: 1 }))
+                }
+              >
+                <span>P1 Critical</span>
+                <span className="jira-rail-count">{stats.p1Active}</span>
+              </button>
+            </nav>
           </div>
-          <strong className="stat-value">{stats.open + stats.investigating}</strong>
-          <span className="stat-sub">{stats.open} Open · {stats.investigating} Investigating</span>
-        </div>
 
-        <div className="stat-card alert">
-          <div className="stat-top">
-            <span className="stat-label">Active P1-Critical</span>
-            <AlertOctagon size={16} className="stat-icon" />
+          <div className="jira-rail-section">
+            <span className="jira-rail-label">FLEET HEALTH</span>
+            <div className="jira-rail-health">
+              <div className="jira-rail-health-row">
+                <span>Operational</span>
+                <strong>{healthPct}%</strong>
+              </div>
+              {services.length > 0 && (
+                <div className="fleet-bar" title={`${operationalCount} Operational, ${degradedCount} Degraded, ${outageCount} Outage`}>
+                  {operationalCount > 0 && (
+                    <div className="fleet-seg operational" style={{ flex: operationalCount }} />
+                  )}
+                  {degradedCount > 0 && (
+                    <div className="fleet-seg degraded" style={{ flex: degradedCount }} />
+                  )}
+                  {outageCount > 0 && (
+                    <div className="fleet-seg outage" style={{ flex: outageCount }} />
+                  )}
+                </div>
+              )}
+              <div className="jira-rail-sub">
+                <span>{operationalCount} up</span>
+                <span>{degradedCount} degraded</span>
+                <span>{outageCount} outage</span>
+              </div>
+            </div>
           </div>
-          <strong className="stat-value">{stats.p1Active}</strong>
-          <span className="stat-sub">Immediate response required</span>
-        </div>
+        </aside>
 
-        <div className="stat-card">
-          <div className="stat-top">
-            <span className="stat-label">Degraded / Outage</span>
-            <Server size={16} className="stat-icon" />
-          </div>
-          <strong className="stat-value">{stats.degradedServices}</strong>
-          <span className="stat-sub">Out of {services.length} monitored services</span>
-        </div>
+        <div className="jira-main">
+          <section className="jira-metrics-strip" aria-label="Operational summary">
+            <div className="jira-metric-pill">
+              <Flame size={14} className="stat-icon" />
+              <span className="jira-metric-label">Active</span>
+              <strong className="jira-metric-val">{stats.open + stats.investigating}</strong>
+            </div>
+            <div className="jira-metric-pill alert">
+              <AlertOctagon size={14} className="stat-icon" />
+              <span className="jira-metric-label">P1 Critical</span>
+              <strong className="jira-metric-val">{stats.p1Active}</strong>
+            </div>
+            <div className="jira-metric-pill">
+              <Server size={14} className="stat-icon" />
+              <span className="jira-metric-label">Degraded / Outage</span>
+              <strong className="jira-metric-val">{stats.degradedServices}/{services.length}</strong>
+            </div>
+            <div className="jira-metric-pill ok">
+              <ShieldCheck size={14} className="stat-icon" />
+              <span className="jira-metric-label">Resolved</span>
+              <strong className="jira-metric-val">{stats.resolved}</strong>
+            </div>
+          </section>
 
-        <div className="stat-card ok">
-          <div className="stat-top">
-            <span className="stat-label">Resolved Incidents</span>
-            <ShieldCheck size={16} className="stat-icon" />
-          </div>
-          <strong className="stat-value">{stats.resolved}</strong>
-          <span className="stat-sub">{stats.total} total logged</span>
-        </div>
-      </section>
-
-      <main className="main-grid">
+          <main className="main-grid">
         <aside className="services-panel">
           <div className="panel-header">
             <h2>Service Health</h2>
@@ -655,7 +707,9 @@ export default function App() {
             </div>
           )}
         </section>
-      </main>
+          </main>
+        </div>
+      </div>
 
       {toast && (
         <div className="toast" role="status">

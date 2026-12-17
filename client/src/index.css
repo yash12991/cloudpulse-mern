@@ -1,20 +1,21 @@
 :root {
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-elevated: #18181b;
-  --surface-hover: #202024;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #fafafa;
-  --text-secondary: #d4d4d8;
-  --muted: #71717a;
-  --primary: #fafafa;
-  --primary-hover: #e4e4e7;
+  --bg: #080c14;
+  --surface: rgba(15, 23, 42, 0.58);
+  --surface-elevated: rgba(30, 41, 59, 0.52);
+  --surface-hover: rgba(51, 65, 85, 0.55);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --text: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --muted: #94a3b8;
+  --primary: #2684ff;
+  --primary-hover: #0065ff;
   --danger: #ef4444;
   --warning: #f59e0b;
   --ok: #10b981;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 18px 48px rgba(0, 0, 0, 0.65);
 }
 
 * {
@@ -32,28 +33,66 @@ body {
 }
 
 .app-shell {
-  max-width: 1280px;
+  position: relative;
+  max-width: 1380px;
   margin: 0 auto;
-  padding: 20px 24px 48px;
+  padding: 16px 24px 48px;
 }
 
-/* Topbar */
+.glass-mesh {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(640px circle at 12% 8%, rgba(38, 132, 255, 0.14), transparent 60%),
+    radial-gradient(520px circle at 88% 18%, rgba(6, 182, 212, 0.1), transparent 60%),
+    radial-gradient(600px circle at 50% 95%, rgba(16, 185, 129, 0.06), transparent 60%);
+}
+
+/* Atlassian Glassmorphic Topbar */
 .topbar {
   position: sticky;
-  top: 14px;
+  top: 12px;
   z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: rgba(17, 17, 20, 0.86);
-  backdrop-filter: blur(14px);
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  border-radius: 10px;
   flex-wrap: wrap;
+}
+
+.jira-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jira-project-name {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.jira-sep {
+  color: rgba(255, 255, 255, 0.25);
+  font-size: 0.85rem;
+}
+
+.jira-breadcrumb h1 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
 }
 
 .brand {
@@ -138,7 +177,8 @@ body {
 
 .btn-primary {
   background: var(--primary);
-  color: #09090b;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -247,10 +287,183 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Jira Workspace & Left Queue Rail */
+.jira-workspace {
+  display: grid;
+  grid-template-columns: 224px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.jira-rail {
+  position: sticky;
+  top: 78px;
+  background: var(--surface);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  border-radius: 10px;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.jira-rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jira-rail-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+.jira-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.jira-rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.jira-rail-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.jira-rail-item.active {
+  background: rgba(38, 132, 255, 0.16);
+  border-color: rgba(38, 132, 255, 0.35);
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.jira-rail-item.critical.active {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.jira-rail-count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.jira-rail-health {
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jira-rail-health-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.jira-rail-health-row strong {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ok);
+}
+
+.jira-rail-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.jira-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.jira-metrics-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.jira-metric-pill {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-highlight);
+  border-radius: 8px;
+}
+
+.jira-metric-pill.alert {
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.jira-metric-pill.ok {
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.jira-metric-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.jira-metric-val {
+  margin-left: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.jira-issue-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #60a5fa;
+  letter-spacing: 0.02em;
+}
+
 /* Main Layout: Incidents main column (left) + Service Registry sidebar (right) */
 .main-grid {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: 1fr 330px;
   gap: 16px;
   align-items: start;
 }
@@ -263,7 +476,27 @@ button:disabled {
   order: 1;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
+  .jira-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .jira-rail {
+    position: static;
+  }
+
+  .jira-rail-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .jira-rail-item {
+    width: auto;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 900px) {
   .main-grid {
     grid-template-columns: 1fr;
   }
@@ -280,9 +513,12 @@ button:disabled {
 .services-panel,
 .incidents-panel {
   background: var(--surface);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 18px;
+  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  border-radius: 10px;
+  padding: 16px;
 }
 
 .panel-header {
