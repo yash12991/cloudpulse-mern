@@ -68,7 +68,7 @@ CLOUDPULSE_URI=${connectionUri}
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Link2 size={13} /> Connection URI (MongoDB-style)
+              <Link2 size={13} /> CloudPulse Connection URI
             </label>
             <button
               type="button"
