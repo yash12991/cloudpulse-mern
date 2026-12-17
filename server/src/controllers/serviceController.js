@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
 import { runAllHealthChecks, checkSingleService } from '../services/healthCheckService.js';
+import { validateSafeUrl, safeFetch } from '../utils/ssrfGuard.js';
 
 /**
  * List all services owned by the signed-in user along with their active incident counts.
@@ -58,8 +60,13 @@ export async function createService(req, res, next) {
       return res.status(400).json({ message: 'environment must be a string.' });
     }
     if (healthUrl !== undefined && healthUrl !== '') {
-      if (typeof healthUrl !== 'string' || !isValidHttpUrl(healthUrl.trim())) {
-        return res.status(400).json({ message: 'healthUrl must be a valid http(s) URL.' });
+      if (typeof healthUrl !== 'string') {
+        return res.status(400).json({ message: 'healthUrl must be a valid public http(s) URL.' });
+      }
+      try {
+        await validateSafeUrl(healthUrl.trim());
+      } catch (urlErr) {
+        return res.status(400).json({ message: urlErr.message });
       }
     }
 
@@ -110,7 +117,7 @@ export async function connectGithubRepo(req, res, next) {
 
     if (parsed) {
       healthUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
-      const ghRes = await fetch(healthUrl, {
+      const ghRes = await safeFetch(healthUrl, {
         method: 'HEAD',
         headers: { 'User-Agent': 'CloudPulse-Monitor/1.0' },
         signal: AbortSignal.timeout(5000),
@@ -122,9 +129,13 @@ export async function connectGithubRepo(req, res, next) {
       ownerTeam = `@${parsed.owner}`;
     } else if (typeof repoUrl === 'string' && isValidHttpUrl(repoUrl.trim())) {
       healthUrl = repoUrl.trim();
-      const urlObj = new URL(healthUrl);
-      serviceName = urlObj.host.slice(0, 60);
-      ownerTeam = 'External Endpoint';
+      try {
+        const urlObj = await validateSafeUrl(healthUrl);
+        serviceName = urlObj.host.slice(0, 60);
+        ownerTeam = 'External Endpoint';
+      } catch (urlErr) {
+        return res.status(400).json({ message: urlErr.message });
+      }
     } else {
       return res.status(400).json({
         message: 'Provide a valid URL (https://...) or GitHub repo (owner/repo).',
@@ -210,6 +221,30 @@ export async function deleteService(req, res, next) {
     }
 
     return res.json({ message: 'Service deleted', id: req.params.id });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Rotate a service's webhook API key, preserving previousApiKey for zero-downtime rotation.
+ */
+export async function rotateServiceApiKey(req, res, next) {
+  try {
+    const existing = await Service.findOne({ _id: req.params.id, user: req.user.id });
+    if (!existing) {
+      return res.status(404).json({ message: 'Service not found' });
+    }
+
+    existing.previousApiKey = existing.apiKey;
+    existing.apiKey = `cp_live_${crypto.randomBytes(16).toString('hex')}`;
+    await existing.save();
+
+    return res.json({
+      id: existing._id,
+      name: existing.name,
+      apiKey: existing.apiKey,
+    });
   } catch (err) {
     return next(err);
   }

@@ -14,6 +14,7 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuggesting, setIsSuggesting] = useState(false);
+  const [suggestNote, setSuggestNote] = useState('');
 
   if (!isOpen) return null;
 
@@ -25,11 +26,12 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
     }
     setIsSuggesting(true);
     try {
-      const { steps } = await api.suggestRunbook({
+      const { steps, disclaimer } = await api.suggestRunbook({
         title: title.trim(),
         description: description.trim(),
         severity,
       });
+      setSuggestNote(disclaimer || 'Advisory suggestions only — verify before executing.');
       setRunbookSteps((prev) => {
         const existing = new Set(prev.map((s) => s.step));
         const added = steps.filter((s) => !existing.has(s)).map((step) => ({ step, completed: false }));
@@ -171,6 +173,9 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
                 Add Step
               </button>
             </div>
+            {suggestNote && (
+              <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{suggestNote}</span>
+            )}
             {runbookSteps.length > 0 && (
               <ul className="runbook-step-list">
                 {runbookSteps.map((item, index) => (

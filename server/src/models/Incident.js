@@ -25,8 +25,22 @@ const incidentSchema = new mongoose.Schema(
     rootCause: { type: String, trim: true, default: '' },
     resolutionNotes: { type: String, trim: true, default: '' },
     resolvedAt: { type: Date, default: null },
+    isAutoMonitor: { type: Boolean, default: false },
   },
   { timestamps: true }
+);
+
+incidentSchema.index({ user: 1, createdAt: -1 });
+incidentSchema.index({ user: 1, service: 1, status: 1 });
+incidentSchema.index(
+  { service: 1, isAutoMonitor: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      isAutoMonitor: true,
+      status: { $in: ['Open', 'Investigating'] },
+    },
+  }
 );
 
 export default mongoose.model('Incident', incidentSchema);

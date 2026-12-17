@@ -84,16 +84,26 @@ cloudpulse-mern/
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | API health check |
-| `GET` | `/api/services` | List services with active incident counts (authentication required) |
-| `POST` | `/api/services` | Register a new service |
-| `PATCH` | `/api/services/:id` | Update service metadata |
-| `DELETE` | `/api/services/:id` | Delete a service (blocked if incidents exist) |
-| `GET` | `/api/incidents` | List paginated incidents (`page`, `limit`, `status`, `severity`, `service`, `search`) (authentication required) |
-| `GET` | `/api/incidents/stats` | Get dashboard summary counts (authentication required) |
-| `POST` | `/api/incidents` | Create incident and sync service health |
-| `PATCH` | `/api/incidents/:id` | Update status, runbook steps, or notes and re-sync health |
-| `PATCH` | `/api/incidents/:id/runbook/:stepId` | Toggle a single runbook step by subdocument `_id` |
-| `DELETE` | `/api/incidents/:id` | Delete incident and re-sync service health |
+| `POST` | `/api/auth/register` | Register a new engineer account (`8–128` char password, rate-limited) |
+| `POST` | `/api/auth/login` | Sign in and receive a 7-day JWT token (rate-limited) |
+| `GET` | `/api/auth/me` | Return current authenticated user (`requireAuth`) |
+| `GET` | `/api/auth/users` | List users (RBAC: `admin` role required) |
+| `GET` | `/api/services` | List services owned by the signed-in user (`requireAuth`) |
+| `POST` | `/api/services` | Register a new service with SSRF-validated `healthUrl` (`requireAuth`) |
+| `POST` | `/api/services/connect-github` | Quick-connect a public GitHub repo or safe HTTP(S) URL (`requireAuth`) |
+| `POST` | `/api/services/health-check` | Trigger bounded-concurrency health checks for user's services (`requireAuth`) |
+| `POST` | `/api/services/:id/rotate-key` | Rotate service `apiKey` while preserving `previousApiKey` (`requireAuth`) |
+| `PATCH` | `/api/services/:id` | Update service metadata (`requireAuth`) |
+| `DELETE` | `/api/services/:id` | Delete a service (blocked if incidents exist) (`requireAuth`) |
+| `GET` | `/api/incidents` | List paginated incidents for current user (`page`, `limit`, filters) (`requireAuth`) |
+| `GET` | `/api/incidents/stats` | Get dashboard summary counts for current user (`requireAuth`) |
+| `POST` | `/api/incidents` | Create incident and sync service health (`requireAuth`) |
+| `POST` | `/api/incidents/suggest-runbook` | Generate advisory runbook steps via LLM or playbook fallback (`requireAuth`) |
+| `PATCH` | `/api/incidents/:id` | Update status, runbook steps, or notes and re-sync health (`requireAuth`) |
+| `PATCH` | `/api/incidents/:id/runbook/:stepId` | Toggle a single runbook step by subdocument `_id` (`requireAuth`) |
+| `DELETE` | `/api/incidents/:id` | Delete incident and re-sync service health (`requireAuth`) |
+| `POST` | `/api/webhooks/connect` | External app startup handshake (`x-api-key`, Basic Auth, or HMAC) |
+| `POST` | `/api/webhooks/alert` | External app incident alert (`x-api-key`, Basic Auth, HMAC + replay protection) |
 
 ---
 
@@ -151,11 +161,21 @@ npm run dev
 ```
 
 ### Run automated tests
-The backend test suite (13 integration tests) uses `mongodb-memory-server` so it runs cleanly without requiring a live MongoDB instance:
+The backend test suite (24 integration & security tests) uses `mongodb-memory-server` with mocked external network calls so it runs cleanly without a live MongoDB instance or internet access:
 ```bash
 cd server
 npm test
 ```
+
+---
+
+## Security & Architecture Notes
+
+- **SSRF Protection (`server/src/utils/ssrfGuard.js`):** Health-check URLs and Quick-Connect URLs allow only `http:`/`https:`, resolve DNS before connecting, block loopback/private/link-local/multicast/cloud-metadata IPs (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254`, `::1`, `fc00::/7`, `fe80::/10`), validate every redirect hop (max 3), enforce a 5s timeout, and cap response JSON at 256 KB.
+- **Authentication & RBAC (`server/src/config/env.js`, `middleware/auth.js`):** Production startup fails fast if `MONGODB_URI` or `JWT_SECRET` (min 16 chars) is missing. Auth endpoints have dedicated rate limiting (`25 req / 15 min`), and `requireRole('admin')` enforces RBAC on `/api/auth/users`. *Note:* The frontend stores the JWT in `localStorage` for cross-origin Vercel→Render compatibility; for higher XSS resistance in a same-site setup, migrate to `HttpOnly; Secure; SameSite=Strict` cookies with CSRF tokens.
+- **Webhook Security (`server/src/routes/webhookRoutes.js`):** Supports per-service `x-api-key`, `Authorization: Basic`, `x-cloudpulse-signature` (HMAC-SHA256) + `x-cloudpulse-timestamp` (5-minute replay window + replay cache), constant-time comparison (`crypto.timingSafeEqual`), key rotation (`POST /api/services/:id/rotate-key`), and webhook rate limiting (`120 req/min`).
+- **Background Scheduler Limitation:** `server.js` runs a single-instance `setInterval` (60s) with an overlap guard and a partial unique MongoDB index on active `[Auto-Monitor]` incidents to prevent duplicates. For multi-instance or serverless deployments, trigger `/api/services/health-check` from an external cron or move polling into a dedicated queue worker (e.g., BullMQ + Redis).
+- **AI Runbook Generation (`server/src/services/runbookAiService.js`):** Sanitizes untrusted incident text, enforces `max_tokens: 300` and an 8s timeout, strips markdown fences, falls back to built-in DevOps playbooks if `LLM_API_KEY` is unset or fails, and never auto-executes suggestions.
 
 ---
 

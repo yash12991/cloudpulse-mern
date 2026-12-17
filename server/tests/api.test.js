@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -7,6 +8,9 @@ import app from '../src/app.js';
 import Incident from '../src/models/Incident.js';
 import Service from '../src/models/Service.js';
 import User from '../src/models/User.js';
+import { checkSingleService } from '../src/services/healthCheckService.js';
+import { suggestRunbookSteps } from '../src/services/runbookAiService.js';
+import { isPrivateOrReservedIp, validateSafeUrl, safeFetch } from '../src/utils/ssrfGuard.js';
 
 let mongoServer;
 let authToken;
@@ -398,7 +402,7 @@ describe('API', () => {
       user: testUserId,
       name: 'Live API',
       ownerTeam: 'Platform',
-      healthUrl: 'https://example.com/health',
+      healthUrl: 'https://93.184.216.34/health',
     });
 
     const originalFetch = globalThis.fetch;
@@ -506,5 +510,176 @@ describe('API', () => {
     assert.ok(Array.isArray(res.body.steps));
     assert.ok(res.body.steps.length >= 3);
     assert.equal(res.body.source, 'playbook');
+    assert.ok(res.body.disclaimer);
+  });
+
+  it('enforces RBAC on admin-only routes', async () => {
+    await request(app)
+      .get('/api/auth/users')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(403);
+
+    await User.findByIdAndUpdate(testUserId, { role: 'admin' });
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'test@cloudpulse.dev', password: 'password123' })
+      .expect(200);
+
+    const adminRes = await request(app)
+      .get('/api/auth/users')
+      .set('Authorization', `Bearer ${loginRes.body.token}`)
+      .expect(200);
+    assert.equal(adminRes.body.users.length, 1);
+  });
+
+  it('blocks SSRF URLs, private IPs, DNS rebinding, and malicious redirects', async () => {
+    assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+    assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+    assert.equal(isPrivateOrReservedIp('10.0.0.5'), true);
+    assert.equal(isPrivateOrReservedIp('192.168.1.10'), true);
+    assert.equal(isPrivateOrReservedIp('::1'), true);
+    assert.equal(isPrivateOrReservedIp('93.184.216.34'), false);
+
+    for (const badUrl of [
+      'http://localhost:5001/api/health',
+      'http://127.0.0.1:8080/admin',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://10.0.0.1/internal',
+      'ftp://example.com/file',
+    ]) {
+      await request(app)
+        .post('/api/services')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ name: 'SSRF Test', ownerTeam: 'Sec', healthUrl: badUrl })
+        .expect(400);
+    }
+
+    await assert.rejects(
+      () =>
+        validateSafeUrl('https://rebind.attacker.test/health', async () => [
+          { address: '169.254.169.254', family: 4 },
+        ]),
+      /blocked/i
+    );
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => ({
+        status: 302,
+        headers: { get: () => 'http://169.254.169.254/latest/meta-data' },
+      });
+      await assert.rejects(
+        () =>
+          safeFetch('https://93.184.216.34/start', {}, async () => [
+            { address: '93.184.216.34', family: 4 },
+          ]),
+        /blocked/i
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('prevents duplicate [Auto-Monitor] incidents under concurrent health checks', async () => {
+    const service = await Service.create({
+      user: testUserId,
+      name: 'Concurrent API',
+      ownerTeam: 'Platform',
+      healthUrl: 'https://93.184.216.34/health',
+    });
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => ({ ok: false, status: 500, headers: { get: () => 'text/plain' } });
+      await Promise.all([checkSingleService(service), checkSingleService(service)]);
+      const active = await Incident.find({ service: service._id, status: { $ne: 'Resolved' } });
+      assert.equal(active.length, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('verifies HMAC signatures, rejects replays/expired timestamps, and supports key rotation', async () => {
+    const svc = await Service.create({ user: testUserId, name: 'Signed App', ownerTeam: 'Sec' });
+    const payload = { title: 'Signed alert', description: 'HMAC verified', severity: 'P1-Critical' };
+    const ts = String(Date.now());
+    const sig = `sha256=${crypto
+      .createHmac('sha256', svc.apiKey)
+      .update(`${ts}.${JSON.stringify(payload)}`)
+      .digest('hex')}`;
+
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-api-key', svc.apiKey)
+      .set('x-cloudpulse-timestamp', ts)
+      .set('x-cloudpulse-signature', sig)
+      .send(payload)
+      .expect(201);
+
+    // Replay with identical signature & timestamp must be rejected
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-api-key', svc.apiKey)
+      .set('x-cloudpulse-timestamp', ts)
+      .set('x-cloudpulse-signature', sig)
+      .send(payload)
+      .expect(401);
+
+    // Expired timestamp (> 5 minutes old) must be rejected
+    const staleTs = String(Date.now() - 10 * 60 * 1000);
+    const staleSig = `sha256=${crypto
+      .createHmac('sha256', svc.apiKey)
+      .update(`${staleTs}.${JSON.stringify(payload)}`)
+      .digest('hex')}`;
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-api-key', svc.apiKey)
+      .set('x-cloudpulse-timestamp', staleTs)
+      .set('x-cloudpulse-signature', staleSig)
+      .send(payload)
+      .expect(401);
+
+    // Invalid severity must be rejected with 400
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-api-key', svc.apiKey)
+      .send({ title: 'Bad sev', description: 'Invalid', severity: 'P0-Invalid' })
+      .expect(400);
+
+    // Key rotation preserves previousApiKey
+    const oldKey = svc.apiKey;
+    const rotRes = await request(app)
+      .post(`/api/services/${svc._id}/rotate-key`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
+    assert.notEqual(rotRes.body.apiKey, oldKey);
+
+    await request(app)
+      .post('/api/webhooks/connect')
+      .set('x-api-key', oldKey)
+      .expect(200);
+  });
+
+  it('falls back safely when LLM provider fails', async () => {
+    const originalKey = process.env.LLM_API_KEY;
+    const originalFetch = globalThis.fetch;
+    process.env.LLM_API_KEY = 'fake-test-key';
+    globalThis.fetch = async () => {
+      throw new Error('LLM provider timeout');
+    };
+    try {
+      const result = await suggestRunbookSteps({
+        title: 'Redis cache down',
+        description: 'Connection refused',
+        severity: 'P1-Critical',
+      });
+      assert.equal(result.source, 'playbook');
+      assert.ok(result.steps.length >= 3);
+      assert.ok(result.disclaimer);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.LLM_API_KEY;
+      else process.env.LLM_API_KEY = originalKey;
+    }
   });
 });

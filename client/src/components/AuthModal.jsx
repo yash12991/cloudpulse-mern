@@ -80,8 +80,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
             <input
               id="auth-password"
               type="password"
-              minLength={6}
-              placeholder="Minimum 6 characters"
+              minLength={8}
+              placeholder="Minimum 8 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

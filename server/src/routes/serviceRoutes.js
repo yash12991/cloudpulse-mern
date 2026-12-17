@@ -6,6 +6,7 @@ import {
   deleteService,
   triggerHealthChecks,
   connectGithubRepo,
+  rotateServiceApiKey,
 } from '../controllers/serviceController.js';
 import { requireAuth } from '../middleware/auth.js';
 
@@ -15,6 +16,7 @@ router.use(requireAuth);
 
 router.post('/health-check', triggerHealthChecks);
 router.post('/connect-github', connectGithubRepo);
+router.post('/:id/rotate-key', rotateServiceApiKey);
 router.route('/').get(getServices).post(createService);
 router.route('/:id').patch(updateService).delete(deleteService);
 

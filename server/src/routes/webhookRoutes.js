@@ -1,11 +1,72 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
 import { syncServiceHealth } from '../services/healthSyncService.js';
 
 const router = Router();
+const VALID_SEVERITIES = new Set(['P1-Critical', 'P2-High', 'P3-Medium', 'P4-Low']);
+const REPLAY_WINDOW_MS = 5 * 60 * 1000;
+const seenSignatures = new Map();
 
-async function resolveServiceFromHeaders(req, serviceName) {
+const webhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
+  message: { message: 'Webhook rate limit exceeded.' },
+});
+
+router.use(webhookLimiter);
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function pruneReplayCache(now) {
+  for (const [key, ts] of seenSignatures.entries()) {
+    if (now - ts > REPLAY_WINDOW_MS) {
+      seenSignatures.delete(key);
+    }
+  }
+}
+
+function verifyHmacSignature(req, secret) {
+  const sigHeader = req.headers['x-cloudpulse-signature'];
+  const tsHeader = req.headers['x-cloudpulse-timestamp'];
+  if (typeof sigHeader !== 'string' || typeof tsHeader !== 'string') {
+    return { present: false };
+  }
+
+  const tsMs = Number(tsHeader) * (tsHeader.length <= 10 ? 1000 : 1);
+  const now = Date.now();
+  if (!Number.isFinite(tsMs) || Math.abs(now - tsMs) > REPLAY_WINDOW_MS) {
+    return { present: true, valid: false, reason: 'Webhook timestamp outside allowed 5-minute window.' };
+  }
+
+  pruneReplayCache(now);
+  const replayKey = `${sigHeader}:${tsHeader}`;
+  if (seenSignatures.has(replayKey)) {
+    return { present: true, valid: false, reason: 'Replay detected: webhook signature already used.' };
+  }
+
+  const payload = `${tsHeader}.${JSON.stringify(req.body || {})}`;
+  const expected = `sha256=${crypto.createHmac('sha256', secret).update(payload).digest('hex')}`;
+  if (!safeEqual(sigHeader, expected)) {
+    return { present: true, valid: false, reason: 'Invalid HMAC webhook signature.' };
+  }
+
+  seenSignatures.set(replayKey, now);
+  return { present: true, valid: true };
+}
+
+async function resolveServiceFromRequest(req, serviceName) {
   let apiKey = req.headers['x-api-key'];
   const authHeader = req.headers.authorization || '';
   if (!apiKey && authHeader.startsWith('Basic ')) {
@@ -16,45 +77,66 @@ async function resolveServiceFromHeaders(req, serviceName) {
     }
   }
 
-  const webhookSecret = req.headers['x-webhook-secret'];
-  const expectedSecret = process.env.WEBHOOK_SECRET || 'cloudpulse-webhook-secret';
-
   if (typeof apiKey === 'string' && apiKey.trim()) {
-    const service = await Service.findOne({ apiKey: apiKey.trim() });
+    const trimmedKey = apiKey.trim();
+    const service = await Service.findOne({
+      $or: [{ apiKey: trimmedKey }, { previousApiKey: trimmedKey }],
+    });
     if (!service) return { error: { status: 401, message: 'Invalid service API key.' } };
+
+    const matchingSecret = safeEqual(trimmedKey, service.apiKey)
+      ? service.apiKey
+      : safeEqual(trimmedKey, service.previousApiKey)
+        ? service.previousApiKey
+        : null;
+    if (!matchingSecret) {
+      return { error: { status: 401, message: 'Invalid service API key.' } };
+    }
+
+    const hmacCheck = verifyHmacSignature(req, matchingSecret);
+    if (hmacCheck.present && !hmacCheck.valid) {
+      return { error: { status: 401, message: hmacCheck.reason } };
+    }
+
     return { service };
   }
 
-  if (webhookSecret === expectedSecret) {
+  const webhookSecret = req.headers['x-webhook-secret'];
+  const expectedSecret = process.env.WEBHOOK_SECRET;
+  if (expectedSecret && typeof webhookSecret === 'string' && safeEqual(webhookSecret, expectedSecret)) {
     if (!serviceName) {
       return { error: { status: 400, message: 'serviceName is required when using x-webhook-secret.' } };
     }
     const service = await Service.findOne({ name: serviceName });
     if (!service) return { error: { status: 404, message: `Service "${serviceName}" not found.` } };
+
+    const hmacCheck = verifyHmacSignature(req, expectedSecret);
+    if (hmacCheck.present && !hmacCheck.valid) {
+      return { error: { status: 401, message: hmacCheck.reason } };
+    }
+
     return { service };
   }
 
-  return { error: { status: 401, message: 'Valid x-api-key or x-webhook-secret header required.' } };
+  return { error: { status: 401, message: 'Valid service API key or webhook secret required.' } };
 }
 
 /**
- * Handshake endpoint so a connected project can mark itself Connected on startup
- * without creating an incident.
+ * Handshake endpoint so a connected project can mark itself Connected on startup.
  */
 router.post('/connect', async (req, res, next) => {
   try {
-    const { service, error } = await resolveServiceFromHeaders(req, req.body?.serviceName);
+    const { service, error } = await resolveServiceFromRequest(req, req.body?.serviceName);
     if (error) return res.status(error.status).json({ message: error.message });
 
     const updates = { lastWebhookAt: new Date() };
-    if (req.body?.services && typeof req.body.services === 'object') {
-      updates.subServices = Object.entries(req.body.services).map(([name, val]) => ({
-        name,
-        status: String(val),
-      }));
-    }
-    if (typeof req.body?.healthUrl === 'string' && req.body.healthUrl.startsWith('http')) {
-      updates.healthUrl = req.body.healthUrl.trim();
+    if (req.body?.services && typeof req.body.services === 'object' && !Array.isArray(req.body.services)) {
+      updates.subServices = Object.entries(req.body.services)
+        .slice(0, 20)
+        .map(([name, val]) => ({
+          name: String(name).slice(0, 40),
+          status: String(val).slice(0, 24),
+        }));
     }
 
     await Service.findByIdAndUpdate(service._id, updates);
@@ -70,17 +152,22 @@ router.post('/connect', async (req, res, next) => {
 router.post('/alert', async (req, res, next) => {
   try {
     const { serviceName, title, description, severity = 'P2-High' } = req.body;
-    if (!title || !description) {
-      return res.status(400).json({ message: 'title and description are required.' });
+    if (typeof title !== 'string' || !title.trim() || typeof description !== 'string' || !description.trim()) {
+      return res.status(400).json({ message: 'title and description are required non-empty strings.' });
+    }
+    if (!VALID_SEVERITIES.has(severity)) {
+      return res.status(400).json({
+        message: 'severity must be one of P1-Critical, P2-High, P3-Medium, P4-Low.',
+      });
     }
 
-    const { service, error } = await resolveServiceFromHeaders(req, serviceName);
+    const { service, error } = await resolveServiceFromRequest(req, serviceName);
     if (error) return res.status(error.status).json({ message: error.message });
 
     const incident = await Incident.create({
       user: service.user,
-      title,
-      description,
+      title: title.trim().slice(0, 120),
+      description: description.trim().slice(0, 2000),
       service: service._id,
       severity,
       status: 'Open',

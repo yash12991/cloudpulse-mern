@@ -20,8 +20,9 @@ const serviceSchema = new mongoose.Schema(
     apiKey: {
       type: String,
       unique: true,
-      default: () => `cp_live_${crypto.randomBytes(12).toString('hex')}`,
+      default: () => `cp_live_${crypto.randomBytes(16).toString('hex')}`,
     },
+    previousApiKey: { type: String, default: '' },
     lastCheckedAt: { type: Date, default: null },
     lastWebhookAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },
@@ -40,5 +41,6 @@ const serviceSchema = new mongoose.Schema(
 );
 
 serviceSchema.index({ user: 1, name: 1 }, { unique: true });
+serviceSchema.index({ healthUrl: 1 });
 
 export default mongoose.model('Service', serviceSchema);
