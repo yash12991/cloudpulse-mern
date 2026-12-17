@@ -67,12 +67,12 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
         {error && <div className="error-banner" role="alert">{error}</div>}
 
         <div className="form-group">
-          <label htmlFor="github-repo-url">Quick Connect Any GitHub Repo</label>
+          <label htmlFor="github-repo-url">Quick Connect Any URL or GitHub Repo</label>
           <div className="runbook-step-entry">
             <input
               id="github-repo-url"
               type="text"
-              placeholder="https://github.com/owner/repo or owner/repo"
+              placeholder="https://your-app.vercel.app or owner/repo"
               value={repoUrl}
               onChange={(e) => setRepoUrl(e.target.value)}
             />
@@ -82,7 +82,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
               onClick={handleConnectGithub}
               disabled={isSubmitting}
             >
-              Connect Repo
+              Connect &amp; Ping
             </button>
           </div>
         </div>

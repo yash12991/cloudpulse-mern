@@ -95,27 +95,39 @@ export async function connectGithubRepo(req, res, next) {
   try {
     const { repoUrl, environment = 'production' } = req.body;
     const parsed = parseGithubRepo(repoUrl);
-    if (!parsed) {
+
+    let serviceName;
+    let ownerTeam;
+    let healthUrl;
+
+    if (parsed) {
+      healthUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
+      const ghRes = await fetch(healthUrl, {
+        method: 'HEAD',
+        headers: { 'User-Agent': 'CloudPulse-Monitor/1.0' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!ghRes.ok) {
+        return res.status(404).json({ message: `GitHub repository ${parsed.owner}/${parsed.repo} not found.` });
+      }
+      serviceName = `${parsed.owner}/${parsed.repo}`;
+      ownerTeam = `@${parsed.owner}`;
+    } else if (typeof repoUrl === 'string' && isValidHttpUrl(repoUrl.trim())) {
+      healthUrl = repoUrl.trim();
+      const urlObj = new URL(healthUrl);
+      serviceName = urlObj.host.slice(0, 60);
+      ownerTeam = 'External Endpoint';
+    } else {
       return res.status(400).json({
-        message: 'Provide a valid GitHub repo URL or owner/repo (e.g. https://github.com/yash12991/ExTrackify).',
+        message: 'Provide a valid URL (https://...) or GitHub repo (owner/repo).',
       });
     }
 
-    const repoPageUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
-    const ghRes = await fetch(repoPageUrl, {
-      method: 'HEAD',
-      headers: { 'User-Agent': 'CloudPulse-Monitor/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!ghRes.ok) {
-      return res.status(404).json({ message: `GitHub repository ${parsed.owner}/${parsed.repo} not found.` });
-    }
-
     const service = await Service.create({
-      name: `${parsed.owner}/${parsed.repo}`,
+      name: serviceName,
       environment,
-      ownerTeam: `@${parsed.owner}`,
-      healthUrl: repoPageUrl,
+      ownerTeam,
+      healthUrl,
     });
 
     await checkSingleService(service);
