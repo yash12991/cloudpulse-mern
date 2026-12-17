@@ -24,12 +24,23 @@ export async function getServices(req, res, next) {
   }
 }
 
+function isNonEmptyString(val) {
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
 /**
  * Create a new monitored service.
  */
 export async function createService(req, res, next) {
   try {
     const { name, environment, ownerTeam } = req.body;
+    if (!isNonEmptyString(name) || !isNonEmptyString(ownerTeam)) {
+      return res.status(400).json({ message: 'Service name and ownerTeam are required non-empty strings.' });
+    }
+    if (environment !== undefined && typeof environment !== 'string') {
+      return res.status(400).json({ message: 'environment must be a string.' });
+    }
+
     const service = await Service.create({ name, environment, ownerTeam });
     return res.status(201).json({ ...service.toObject(), activeIncidentCount: 0 });
   } catch (err) {
@@ -43,11 +54,30 @@ export async function createService(req, res, next) {
 export async function updateService(req, res, next) {
   try {
     const { name, environment, ownerTeam } = req.body;
-    const service = await Service.findByIdAndUpdate(
-      req.params.id,
-      { name, environment, ownerTeam },
-      { new: true, runValidators: true }
-    );
+    const updates = {};
+    if (name !== undefined) {
+      if (!isNonEmptyString(name)) {
+        return res.status(400).json({ message: 'Service name must be a non-empty string.' });
+      }
+      updates.name = name;
+    }
+    if (ownerTeam !== undefined) {
+      if (!isNonEmptyString(ownerTeam)) {
+        return res.status(400).json({ message: 'ownerTeam must be a non-empty string.' });
+      }
+      updates.ownerTeam = ownerTeam;
+    }
+    if (environment !== undefined) {
+      if (typeof environment !== 'string') {
+        return res.status(400).json({ message: 'environment must be a string.' });
+      }
+      updates.environment = environment;
+    }
+
+    const service = await Service.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    });
 
     if (!service) {
       return res.status(404).json({ message: 'Service not found' });

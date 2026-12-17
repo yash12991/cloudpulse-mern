@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 const severities = ['P1-Critical', 'P2-High', 'P3-Medium', 'P4-Low'];
 
@@ -11,19 +11,6 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
   const [newStep, setNewStep] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setTitle('');
-      setService('');
-      setSeverity('P3-Medium');
-      setDescription('');
-      setRunbookSteps([]);
-      setNewStep('');
-      setError('');
-      setIsSubmitting(false);
-    }
-  }, [isOpen]);
 
   if (!isOpen) return null;
 

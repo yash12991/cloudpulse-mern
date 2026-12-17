@@ -1,12 +1,9 @@
 import mongoose from 'mongoose';
 
-const runbookStepSchema = new mongoose.Schema(
-  {
-    step: { type: String, required: true },
-    completed: { type: Boolean, default: false },
-  },
-  { _id: false }
-);
+const runbookStepSchema = new mongoose.Schema({
+  step: { type: String, required: true, trim: true },
+  completed: { type: Boolean, default: false },
+});
 
 const incidentSchema = new mongoose.Schema(
   {

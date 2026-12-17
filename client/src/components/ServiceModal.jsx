@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 const environments = ['production', 'staging', 'development'];
 
@@ -8,16 +8,6 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
   const [ownerTeam, setOwnerTeam] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setName('');
-      setEnvironment('production');
-      setOwnerTeam('');
-      setError('');
-      setIsSubmitting(false);
-    }
-  }, [isOpen]);
 
   if (!isOpen) return null;
 

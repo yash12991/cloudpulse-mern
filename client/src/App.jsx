@@ -20,11 +20,13 @@ const DEFAULT_FILTERS = {
   severity: 'All',
   service: 'All',
   search: '',
+  page: 1,
 };
 
 export default function App() {
   const [services, setServices] = useState([]);
   const [incidents, setIncidents] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [stats, setStats] = useState({
     total: 0,
     open: 0,
@@ -48,14 +50,19 @@ export default function App() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      setError('');
       const [servicesData, incidentsData, statsData] = await Promise.all([
         api.getServices(),
         api.getIncidents(filters),
         api.getStats(),
       ]);
+      setError('');
       setServices(servicesData);
-      setIncidents(incidentsData);
+      setIncidents(incidentsData.incidents || []);
+      setPagination({
+        page: incidentsData.page || 1,
+        totalPages: incidentsData.totalPages || 1,
+        total: incidentsData.total ?? 0,
+      });
       setStats(statsData);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard data.');
@@ -65,8 +72,31 @@ export default function App() {
   }, [filters]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    let active = true;
+    Promise.all([api.getServices(), api.getIncidents(filters), api.getStats()])
+      .then(([servicesData, incidentsData, statsData]) => {
+        if (!active) return;
+        setError('');
+        setServices(servicesData);
+        setIncidents(incidentsData.incidents || []);
+        setPagination({
+          page: incidentsData.page || 1,
+          totalPages: incidentsData.totalPages || 1,
+          total: incidentsData.total ?? 0,
+        });
+        setStats(statsData);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message || 'Failed to load dashboard data.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [filters]);
 
   const handleCreateService = async (payload) => {
     await api.createService(payload);
@@ -104,6 +134,16 @@ export default function App() {
           ? 'Incident resolved & service health updated'
           : 'Incident updated'
       );
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleToggleStep = async (incidentId, stepId, completed) => {
+    try {
+      setError('');
+      await api.toggleRunbookStep(incidentId, stepId, completed);
+      await loadDashboard();
     } catch (err) {
       setError(err.message);
     }
@@ -264,6 +304,7 @@ export default function App() {
                       setFilters((f) => ({
                         ...f,
                         service: f.service === svc._id ? 'All' : svc._id,
+                        page: 1,
                       }))
                     }
                     title="Click to filter incidents by this service"
@@ -310,7 +351,7 @@ export default function App() {
                 role="tab"
                 aria-selected={filters.status === tab.key}
                 className={`tab-btn ${filters.status === tab.key ? 'active' : ''}`}
-                onClick={() => setFilters((f) => ({ ...f, status: tab.key }))}
+                onClick={() => setFilters((f) => ({ ...f, status: tab.key, page: 1 }))}
               >
                 <span>{tab.label}</span>
                 <span className="tab-count">{tab.count}</span>
@@ -325,14 +366,14 @@ export default function App() {
                 type="text"
                 placeholder="Search incidents or root cause..."
                 value={filters.search}
-                onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+                onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
               />
             </div>
 
             <select
               aria-label="Filter by severity"
               value={filters.severity}
-              onChange={(e) => setFilters((f) => ({ ...f, severity: e.target.value }))}
+              onChange={(e) => setFilters((f) => ({ ...f, severity: e.target.value, page: 1 }))}
             >
               <option value="All">All Severities</option>
               <option value="P1-Critical">P1-Critical</option>
@@ -344,7 +385,7 @@ export default function App() {
             <select
               aria-label="Filter by service"
               value={filters.service}
-              onChange={(e) => setFilters((f) => ({ ...f, service: e.target.value }))}
+              onChange={(e) => setFilters((f) => ({ ...f, service: e.target.value, page: 1 }))}
             >
               <option value="All">All Services</option>
               {services.map((s) => (
@@ -386,9 +427,33 @@ export default function App() {
                   key={incident._id}
                   incident={incident}
                   onUpdate={handleUpdateIncident}
+                  onToggleStep={handleToggleStep}
                   onDelete={handleDeleteIncident}
                 />
               ))}
+              {pagination.totalPages > 1 && (
+                <div className="pagination-bar">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
+                  >
+                    Previous
+                  </button>
+                  <span className="pagination-info">
+                    Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -401,18 +466,22 @@ export default function App() {
         </div>
       )}
 
-      <IncidentModal
-        isOpen={showIncidentModal}
-        onClose={() => setShowIncidentModal(false)}
-        services={services}
-        onCreate={handleCreateIncident}
-      />
+      {showIncidentModal && (
+        <IncidentModal
+          isOpen={showIncidentModal}
+          onClose={() => setShowIncidentModal(false)}
+          services={services}
+          onCreate={handleCreateIncident}
+        />
+      )}
 
-      <ServiceModal
-        isOpen={showServiceModal}
-        onClose={() => setShowServiceModal(false)}
-        onCreate={handleCreateService}
-      />
+      {showServiceModal && (
+        <ServiceModal
+          isOpen={showServiceModal}
+          onClose={() => setShowServiceModal(false)}
+          onCreate={handleCreateService}
+        />
+      )}
     </div>
   );
 }

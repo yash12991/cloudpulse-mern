@@ -95,4 +95,184 @@ describe('API', () => {
   it('returns 400 for an invalid ObjectId', async () => {
     await request(app).patch('/api/incidents/not-an-object-id').send({ status: 'Resolved' }).expect(400);
   });
+
+  it('transitions Open -> Investigating -> Resolved and clears resolvedAt when reopened', async () => {
+    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const created = await request(app)
+      .post('/api/incidents')
+      .send({
+        title: 'Token timeout',
+        description: 'OAuth requests timing out.',
+        service: service.id,
+        severity: 'P2-High',
+      })
+      .expect(201);
+
+    assert.equal(created.body.status, 'Open');
+    assert.equal(created.body.resolvedAt, null);
+
+    const investigating = await request(app)
+      .patch(`/api/incidents/${created.body._id}`)
+      .send({ status: 'Investigating' })
+      .expect(200);
+    assert.equal(investigating.body.status, 'Investigating');
+    assert.equal(investigating.body.resolvedAt, null);
+
+    const resolved = await request(app)
+      .patch(`/api/incidents/${created.body._id}`)
+      .send({ status: 'Resolved' })
+      .expect(200);
+    assert.equal(resolved.body.status, 'Resolved');
+    assert.ok(resolved.body.resolvedAt);
+    assert.equal((await Service.findById(service.id)).status, 'Operational');
+
+    const reopened = await request(app)
+      .patch(`/api/incidents/${created.body._id}`)
+      .send({ status: 'Investigating' })
+      .expect(200);
+    assert.equal(reopened.body.status, 'Investigating');
+    assert.equal(reopened.body.resolvedAt, null);
+    assert.equal((await Service.findById(service.id)).status, 'Degraded');
+  });
+
+  it('filters GET /api/incidents by status, severity, service, and search', async () => {
+    const auth = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const billing = await Service.create({ name: 'Billing', ownerTeam: 'Payments' });
+
+    await Incident.insertMany([
+      {
+        title: 'Redis connection drop',
+        description: 'Cache timeout',
+        service: auth._id,
+        severity: 'P1-Critical',
+        status: 'Open',
+      },
+      {
+        title: 'Stripe webhook lag',
+        description: 'Queue depth high',
+        service: billing._id,
+        severity: 'P2-High',
+        status: 'Investigating',
+      },
+      {
+        title: 'Minor log noise',
+        description: 'Resolved warning',
+        service: auth._id,
+        severity: 'P4-Low',
+        status: 'Resolved',
+      },
+    ]);
+
+    const byStatus = await request(app).get('/api/incidents?status=Open').expect(200);
+    assert.equal(byStatus.body.incidents.length, 1);
+    assert.equal(byStatus.body.incidents[0].title, 'Redis connection drop');
+
+    const bySeverity = await request(app).get('/api/incidents?severity=P2-High').expect(200);
+    assert.equal(bySeverity.body.incidents.length, 1);
+    assert.equal(bySeverity.body.incidents[0].title, 'Stripe webhook lag');
+
+    const byService = await request(app).get(`/api/incidents?service=${auth.id}`).expect(200);
+    assert.equal(byService.body.incidents.length, 2);
+
+    const bySearch = await request(app).get('/api/incidents?search=webhook').expect(200);
+    assert.equal(bySearch.body.incidents.length, 1);
+    assert.equal(bySearch.body.incidents[0].title, 'Stripe webhook lag');
+
+    const paged = await request(app).get('/api/incidents?page=1&limit=2').expect(200);
+    assert.equal(paged.body.incidents.length, 2);
+    assert.equal(paged.body.page, 1);
+    assert.equal(paged.body.limit, 2);
+    assert.equal(paged.body.total, 3);
+    assert.equal(paged.body.totalPages, 2);
+  });
+
+  it('returns accurate counts from GET /api/incidents/stats', async () => {
+    const auth = await Service.create({ name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
+    const billing = await Service.create({ name: 'Billing', ownerTeam: 'Payments', status: 'Degraded' });
+    await Service.create({ name: 'Docs', ownerTeam: 'Platform', status: 'Operational' });
+
+    await Incident.insertMany([
+      { title: 'A', description: 'a', service: auth._id, severity: 'P1-Critical', status: 'Open' },
+      { title: 'B', description: 'b', service: billing._id, severity: 'P2-High', status: 'Investigating' },
+      { title: 'C', description: 'c', service: auth._id, severity: 'P3-Medium', status: 'Resolved' },
+    ]);
+
+    const res = await request(app).get('/api/incidents/stats').expect(200);
+    assert.deepEqual(res.body, {
+      total: 3,
+      open: 1,
+      investigating: 1,
+      resolved: 1,
+      p1Active: 1,
+      degradedServices: 2,
+    });
+  });
+
+  it('blocks DELETE /api/services/:id when incidents exist', async () => {
+    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    await Incident.create({
+      title: 'Outage',
+      description: 'Down',
+      service: service._id,
+      severity: 'P1-Critical',
+    });
+
+    const res = await request(app).delete(`/api/services/${service.id}`).expect(400);
+    assert.match(res.body.message, /cannot delete/i);
+    assert.ok(await Service.findById(service.id));
+  });
+
+  it('re-syncs service health when an incident is deleted', async () => {
+    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
+    const incident = await Incident.create({
+      title: 'Outage',
+      description: 'Down',
+      service: service._id,
+      severity: 'P1-Critical',
+    });
+
+    await request(app).delete(`/api/incidents/${incident.id}`).expect(200);
+    assert.equal((await Service.findById(service.id)).status, 'Operational');
+  });
+
+  it('toggles a runbook step by subdocument _id', async () => {
+    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const created = await request(app)
+      .post('/api/incidents')
+      .send({
+        title: 'DB slow',
+        description: 'High query latency',
+        service: service.id,
+        severity: 'P2-High',
+        runbookSteps: [{ step: 'Check slow query log' }, { step: 'Inspect pool size' }],
+      })
+      .expect(201);
+
+    const stepId = created.body.runbookSteps[0]._id;
+    assert.ok(stepId);
+    assert.equal(created.body.runbookSteps[0].completed, false);
+
+    const toggled = await request(app)
+      .patch(`/api/incidents/${created.body._id}/runbook/${stepId}`)
+      .send({ completed: true })
+      .expect(200);
+
+    assert.equal(toggled.body.runbookSteps[0].completed, true);
+    assert.equal(toggled.body.runbookSteps[1].completed, false);
+  });
+
+  it('rejects malformed request bodies with 400', async () => {
+    await request(app).post('/api/services').send({ name: '   ', ownerTeam: 'Core' }).expect(400);
+    const service = await Service.create({ name: 'Core API', ownerTeam: 'Core' });
+    await request(app)
+      .post('/api/incidents')
+      .send({
+        title: 'Bad steps',
+        description: 'Invalid runbookSteps type',
+        service: service.id,
+        severity: 'P3-Medium',
+        runbookSteps: 'not-an-array',
+      })
+      .expect(400);
+  });
 });

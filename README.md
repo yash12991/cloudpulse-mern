@@ -26,9 +26,9 @@ CloudPulse solves this by providing:
   - Opening an active `P1-Critical` incident automatically sets the parent service to `Outage`
   - Active `P2-High` / `P3-Medium` / `P4-Low` incidents set the service to `Degraded`
   - Resolving or deleting all active incidents restores the service to `Operational`
-- **Interactive Runbook Checklists:** Attach ordered remediation steps when creating an incident and check them off as engineers work through recovery.
-- **Live Ops Summary & Filtering:** View active incident counts, P1 alerts, degraded services, and filter by status, severity, service, or search text.
-- **Validation & Error Handling:** Mongoose schema validation, centralized Express error middleware (`400`, `404`, `409`, `500`), and inline UI error banners.
+- **Interactive Runbook Checklists:** Attach ordered remediation steps (each stored with its own subdocument `_id`) and toggle individual steps via `PATCH /api/incidents/:id/runbook/:stepId`.
+- **Live Ops Summary, Filtering & Pagination:** View active incident counts, P1 alerts, degraded services, filter by status/severity/service/search, and paginate results (`page`, `limit`).
+- **Validation, Security & Error Handling:** Request-body validation, Mongoose schema validation, `helmet` security headers, `express-rate-limit` on `/api`, centralized Express error middleware (`400`, `404`, `409`, `500`), and inline UI error banners.
 
 ---
 
@@ -44,7 +44,7 @@ CloudPulse solves this by providing:
 ## Application Architecture
 
 ```text
-FRIGGA/
+cloudpulse-mern/
 ├── client/                     # React + Vite frontend
 │   ├── src/
 │   │   ├── api/client.js       # Fetch wrapper for REST API calls
@@ -88,10 +88,11 @@ FRIGGA/
 | `POST` | `/api/services` | Register a new service |
 | `PATCH` | `/api/services/:id` | Update service metadata |
 | `DELETE` | `/api/services/:id` | Delete a service (blocked if incidents exist) |
-| `GET` | `/api/incidents` | List incidents (supports `status`, `severity`, `service`, `search`) |
+| `GET` | `/api/incidents` | List paginated incidents (`page`, `limit`, `status`, `severity`, `service`, `search`) |
 | `GET` | `/api/incidents/stats` | Get dashboard summary counts |
 | `POST` | `/api/incidents` | Create incident and sync service health |
 | `PATCH` | `/api/incidents/:id` | Update status, runbook steps, or notes and re-sync health |
+| `PATCH` | `/api/incidents/:id/runbook/:stepId` | Toggle a single runbook step by subdocument `_id` |
 | `DELETE` | `/api/incidents/:id` | Delete incident and re-sync service health |
 
 ---
@@ -104,8 +105,8 @@ FRIGGA/
 
 ### 1. Clone the repository
 ```bash
-git clone <your-public-repo-url>
-cd <repo-folder>
+git clone https://github.com/yash12991/cloudpulse-mern.git
+cd cloudpulse-mern
 ```
 
 ### 2. Configure & install backend
@@ -150,7 +151,7 @@ npm run dev
 ```
 
 ### Run automated tests
-The backend test suite uses `mongodb-memory-server` so it runs cleanly without requiring a live MongoDB instance:
+The backend test suite (13 integration tests) uses `mongodb-memory-server` so it runs cleanly without requiring a live MongoDB instance:
 ```bash
 cd server
 npm test

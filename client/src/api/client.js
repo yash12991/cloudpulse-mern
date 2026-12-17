@@ -32,5 +32,10 @@ export const api = {
     request('/incidents', { method: 'POST', body: JSON.stringify(payload) }),
   updateIncident: (id, payload) =>
     request(`/incidents/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  toggleRunbookStep: (incidentId, stepId, completed) =>
+    request(`/incidents/${incidentId}/runbook/${stepId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completed }),
+    }),
   deleteIncident: (id) => request(`/incidents/${id}`, { method: 'DELETE' }),
 };

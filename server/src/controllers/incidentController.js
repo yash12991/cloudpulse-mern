@@ -2,12 +2,18 @@ import Incident from '../models/Incident.js';
 import Service from '../models/Service.js';
 import { syncServiceHealth } from '../services/healthSyncService.js';
 
+function isNonEmptyString(val) {
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
 /**
- * List incidents with optional status, severity, service, and search filters.
+ * List incidents with optional filters and pagination (page, limit).
  */
 export async function getIncidents(req, res, next) {
   try {
     const { status, severity, service, search } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
     const filter = {};
 
     if (status && status !== 'All') filter.status = status;
@@ -18,11 +24,22 @@ export async function getIncidents(req, res, next) {
       filter.$or = [{ title: regex }, { description: regex }, { rootCause: regex }];
     }
 
-    const incidents = await Incident.find(filter)
-      .populate('service', 'name environment ownerTeam status')
-      .sort({ createdAt: -1 });
+    const [incidents, total] = await Promise.all([
+      Incident.find(filter)
+        .populate('service', 'name environment ownerTeam status')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Incident.countDocuments(filter),
+    ]);
 
-    return res.json(incidents);
+    return res.json({
+      incidents,
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
   } catch (err) {
     return next(err);
   }
@@ -54,6 +71,13 @@ export async function getIncidentStats(req, res, next) {
 export async function createIncident(req, res, next) {
   try {
     const { title, description, service, severity, runbookSteps } = req.body;
+
+    if (!isNonEmptyString(title) || !isNonEmptyString(description) || !isNonEmptyString(service) || !isNonEmptyString(severity)) {
+      return res.status(400).json({ message: 'title, description, service, and severity are required.' });
+    }
+    if (runbookSteps !== undefined && !Array.isArray(runbookSteps)) {
+      return res.status(400).json({ message: 'runbookSteps must be an array.' });
+    }
 
     const targetService = await Service.findById(service);
     if (!targetService) {
@@ -100,6 +124,12 @@ export async function updateIncident(req, res, next) {
 
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
+        if ((field === 'title' || field === 'description') && !isNonEmptyString(req.body[field])) {
+          return res.status(400).json({ message: `${field} must be a non-empty string.` });
+        }
+        if (field === 'runbookSteps' && !Array.isArray(req.body[field])) {
+          return res.status(400).json({ message: 'runbookSteps must be an array.' });
+        }
         existing[field] = req.body[field];
       }
     }
@@ -132,6 +162,39 @@ export async function deleteIncident(req, res, next) {
 
     await syncServiceHealth(incident.service);
     return res.json({ message: 'Incident deleted', id: req.params.id });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Toggle or set completion state of a single runbook step by its subdocument _id.
+ */
+export async function toggleRunbookStep(req, res, next) {
+  try {
+    const incident = await Incident.findById(req.params.id);
+    if (!incident) {
+      return res.status(404).json({ message: 'Incident not found' });
+    }
+
+    const step = incident.runbookSteps.id(req.params.stepId);
+    if (!step) {
+      return res.status(404).json({ message: 'Runbook step not found' });
+    }
+
+    if (req.body?.completed !== undefined && typeof req.body.completed !== 'boolean') {
+      return res.status(400).json({ message: 'completed must be a boolean.' });
+    }
+
+    if (typeof req.body?.completed === 'boolean') {
+      step.completed = req.body.completed;
+    } else {
+      step.completed = !step.completed;
+    }
+
+    await incident.save();
+    const populated = await incident.populate('service', 'name environment ownerTeam status');
+    return res.json(populated);
   } catch (err) {
     return next(err);
   }

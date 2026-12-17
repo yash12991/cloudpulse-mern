@@ -3,7 +3,7 @@ import { CheckSquare, Square, Trash2, ChevronDown, ChevronUp } from 'lucide-reac
 
 const STATUSES = ['Open', 'Investigating', 'Resolved'];
 
-export default function IncidentCard({ incident, onUpdate, onDelete }) {
+export default function IncidentCard({ incident, onUpdate, onToggleStep, onDelete }) {
   const [expanded, setExpanded] = useState(incident.status !== 'Resolved');
   const [rootCause, setRootCause] = useState(incident.rootCause || '');
   const [resolutionNotes, setResolutionNotes] = useState(incident.resolutionNotes || '');
@@ -23,13 +23,10 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
     }
   };
 
-  const handleToggleStep = async (index) => {
-    const updatedSteps = incident.runbookSteps.map((step, i) =>
-      i === index ? { step: step.step, completed: !step.completed } : step
-    );
+  const handleToggleStep = async (step) => {
     setSaving(true);
     try {
-      await onUpdate(incident._id, { runbookSteps: updatedSteps });
+      await onToggleStep(incident._id, step._id, !step.completed);
     } finally {
       setSaving(false);
     }
@@ -121,12 +118,12 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
             <div className="runbook-box">
               <h4>Runbook Checklist</h4>
               <ul className="checklist">
-                {incident.runbookSteps.map((step, index) => (
-                  <li key={`${step.step}-${index}`}>
+                {incident.runbookSteps.map((step) => (
+                  <li key={step._id}>
                     <button
                       type="button"
                       className={`check-item ${step.completed ? 'completed' : ''}`}
-                      onClick={() => handleToggleStep(index)}
+                      onClick={() => handleToggleStep(step)}
                       disabled={saving}
                     >
                       {step.completed ? <CheckSquare size={16} /> : <Square size={16} />}
