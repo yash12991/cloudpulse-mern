@@ -5,8 +5,8 @@ export default function LandingPage({ onEnterDashboard, onOpenAuth }) {
     <div className="landing-shell">
       <nav className="landing-nav">
         <div className="brand">
-          <div className="brand-logo">
-            <Activity size={20} />
+          <div className="brand-logo" style={{ padding: 0, border: 'none', background: 'none' }}>
+            <img src="/favicon.svg" alt="CloudPulse" width={36} height={36} />
           </div>
           <span className="landing-brand-name">CloudPulse</span>
         </div>

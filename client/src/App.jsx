@@ -313,8 +313,8 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-logo">
-            <Activity size={22} />
+          <div className="brand-logo" style={{ padding: 0, border: 'none', background: 'none' }}>
+            <img src="/favicon.svg" alt="CloudPulse" width={40} height={40} />
           </div>
           <div>
             <h1>CloudPulse</h1>

@@ -18,7 +18,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
     setError('');
 
     if (!name.trim() || !ownerTeam.trim()) {
-      setError('Service name and owner team are required.');
+      setError('Project name and owner team are required.');
       return;
     }
 
@@ -91,12 +91,12 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="service-name">Service name</label>
+            <label htmlFor="service-name">Project name</label>
             <input
               id="service-name"
               type="text"
               maxLength={60}
-              placeholder="e.g. auth-gateway"
+              placeholder="e.g. extrackify-prod"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
