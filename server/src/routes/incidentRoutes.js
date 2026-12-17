@@ -12,10 +12,12 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
+router.use(requireAuth);
+
 router.get('/stats', getIncidentStats);
-router.post('/suggest-runbook', requireAuth, generateRunbookSuggestions);
-router.route('/').get(getIncidents).post(requireAuth, createIncident);
-router.route('/:id').patch(requireAuth, updateIncident).delete(requireAuth, deleteIncident);
-router.patch('/:id/runbook/:stepId', requireAuth, toggleRunbookStep);
+router.post('/suggest-runbook', generateRunbookSuggestions);
+router.route('/').get(getIncidents).post(createIncident);
+router.route('/:id').patch(updateIncident).delete(deleteIncident);
+router.patch('/:id/runbook/:stepId', toggleRunbookStep);
 
 export default router;

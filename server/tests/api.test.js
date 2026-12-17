@@ -10,6 +10,7 @@ import User from '../src/models/User.js';
 
 let mongoServer;
 let authToken;
+let testUserId;
 
 before(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -28,6 +29,7 @@ beforeEach(async () => {
     .send({ name: 'Test Engineer', email: 'test@cloudpulse.dev', password: 'password123' })
     .expect(201);
   authToken = res.body.token;
+  testUserId = res.body.user.id;
 });
 
 describe('API', () => {
@@ -36,7 +38,8 @@ describe('API', () => {
     assert.equal(response.body.status, 'ok');
   });
 
-  it('registers, logs in, and rejects unauthenticated write requests', async () => {
+  it('registers, logs in, and rejects unauthenticated requests', async () => {
+    await request(app).get('/api/services').expect(401);
     await request(app)
       .post('/api/services')
       .send({ name: 'Unauth Service', ownerTeam: 'Core' })
@@ -55,7 +58,32 @@ describe('API', () => {
     assert.equal(meRes.body.user.email, 'test@cloudpulse.dev');
   });
 
-  it('creates a service and rejects duplicate names', async () => {
+  it('isolates services and incidents per user', async () => {
+    const user1Svc = await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ name: 'Private API', ownerTeam: 'Team A' })
+      .expect(201);
+
+    const user2Res = await request(app)
+      .post('/api/auth/register')
+      .send({ name: 'Other User', email: 'other@cloudpulse.dev', password: 'password123' })
+      .expect(201);
+    const user2Token = user2Res.body.token;
+
+    const listRes = await request(app)
+      .get('/api/services')
+      .set('Authorization', `Bearer ${user2Token}`)
+      .expect(200);
+    assert.equal(listRes.body.length, 0);
+
+    await request(app)
+      .delete(`/api/services/${user1Svc.body._id}`)
+      .set('Authorization', `Bearer ${user2Token}`)
+      .expect(404);
+  });
+
+  it('creates a service and rejects duplicate names for the same user', async () => {
     const service = {
       name: 'Payments API',
       ownerTeam: 'Payments',
@@ -75,11 +103,11 @@ describe('API', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send(service)
       .expect(409);
-    assert.match(duplicate.body.message, /duplicate/i);
+    assert.match(duplicate.body.message, /already exists/i);
   });
 
   it('creates a critical incident and syncs service status to Outage', async () => {
-    const service = await Service.create({ name: 'Payments API', ownerTeam: 'Payments' });
+    const service = await Service.create({ user: testUserId, name: 'Payments API', ownerTeam: 'Payments' });
 
     const response = await request(app)
       .post('/api/incidents')
@@ -99,11 +127,13 @@ describe('API', () => {
 
   it('resolves an incident and restores service status to Operational', async () => {
     const service = await Service.create({
+      user: testUserId,
       name: 'Payments API',
       ownerTeam: 'Payments',
       status: 'Outage',
     });
     const incident = await Incident.create({
+      user: testUserId,
       title: 'Payment failures',
       description: 'Payments are failing.',
       service: service.id,
@@ -127,7 +157,7 @@ describe('API', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ name: 'Payments API' })
       .expect(400);
-    const service = await Service.create({ name: 'Payments API', ownerTeam: 'Payments' });
+    const service = await Service.create({ user: testUserId, name: 'Payments API', ownerTeam: 'Payments' });
     await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${authToken}`)
@@ -144,7 +174,7 @@ describe('API', () => {
   });
 
   it('transitions Open -> Investigating -> Resolved and clears resolvedAt when reopened', async () => {
-    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const service = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security' });
     const created = await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${authToken}`)
@@ -187,11 +217,12 @@ describe('API', () => {
   });
 
   it('filters GET /api/incidents by status, severity, service, search, and pagination', async () => {
-    const auth = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
-    const billing = await Service.create({ name: 'Billing', ownerTeam: 'Payments' });
+    const auth = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security' });
+    const billing = await Service.create({ user: testUserId, name: 'Billing', ownerTeam: 'Payments' });
 
     await Incident.insertMany([
       {
+        user: testUserId,
         title: 'Redis connection drop',
         description: 'Cache timeout',
         service: auth._id,
@@ -199,6 +230,7 @@ describe('API', () => {
         status: 'Open',
       },
       {
+        user: testUserId,
         title: 'Stripe webhook lag',
         description: 'Queue depth high',
         service: billing._id,
@@ -206,6 +238,7 @@ describe('API', () => {
         status: 'Investigating',
       },
       {
+        user: testUserId,
         title: 'Minor log noise',
         description: 'Resolved warning',
         service: auth._id,
@@ -214,22 +247,37 @@ describe('API', () => {
       },
     ]);
 
-    const byStatus = await request(app).get('/api/incidents?status=Open').expect(200);
+    const byStatus = await request(app)
+      .get('/api/incidents?status=Open')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal(byStatus.body.incidents.length, 1);
     assert.equal(byStatus.body.incidents[0].title, 'Redis connection drop');
 
-    const bySeverity = await request(app).get('/api/incidents?severity=P2-High').expect(200);
+    const bySeverity = await request(app)
+      .get('/api/incidents?severity=P2-High')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal(bySeverity.body.incidents.length, 1);
     assert.equal(bySeverity.body.incidents[0].title, 'Stripe webhook lag');
 
-    const byService = await request(app).get(`/api/incidents?service=${auth.id}`).expect(200);
+    const byService = await request(app)
+      .get(`/api/incidents?service=${auth.id}`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal(byService.body.incidents.length, 2);
 
-    const bySearch = await request(app).get('/api/incidents?search=webhook').expect(200);
+    const bySearch = await request(app)
+      .get('/api/incidents?search=webhook')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal(bySearch.body.incidents.length, 1);
     assert.equal(bySearch.body.incidents[0].title, 'Stripe webhook lag');
 
-    const paged = await request(app).get('/api/incidents?page=1&limit=2').expect(200);
+    const paged = await request(app)
+      .get('/api/incidents?page=1&limit=2')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal(paged.body.incidents.length, 2);
     assert.equal(paged.body.page, 1);
     assert.equal(paged.body.limit, 2);
@@ -238,17 +286,20 @@ describe('API', () => {
   });
 
   it('returns accurate counts from GET /api/incidents/stats', async () => {
-    const auth = await Service.create({ name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
-    const billing = await Service.create({ name: 'Billing', ownerTeam: 'Payments', status: 'Degraded' });
-    await Service.create({ name: 'Docs', ownerTeam: 'Platform', status: 'Operational' });
+    const auth = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
+    const billing = await Service.create({ user: testUserId, name: 'Billing', ownerTeam: 'Payments', status: 'Degraded' });
+    await Service.create({ user: testUserId, name: 'Docs', ownerTeam: 'Platform', status: 'Operational' });
 
     await Incident.insertMany([
-      { title: 'A', description: 'a', service: auth._id, severity: 'P1-Critical', status: 'Open' },
-      { title: 'B', description: 'b', service: billing._id, severity: 'P2-High', status: 'Investigating' },
-      { title: 'C', description: 'c', service: auth._id, severity: 'P3-Medium', status: 'Resolved' },
+      { user: testUserId, title: 'A', description: 'a', service: auth._id, severity: 'P1-Critical', status: 'Open' },
+      { user: testUserId, title: 'B', description: 'b', service: billing._id, severity: 'P2-High', status: 'Investigating' },
+      { user: testUserId, title: 'C', description: 'c', service: auth._id, severity: 'P3-Medium', status: 'Resolved' },
     ]);
 
-    const res = await request(app).get('/api/incidents/stats').expect(200);
+    const res = await request(app)
+      .get('/api/incidents/stats')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.deepEqual(res.body, {
       total: 3,
       open: 1,
@@ -260,8 +311,9 @@ describe('API', () => {
   });
 
   it('blocks DELETE /api/services/:id when incidents exist', async () => {
-    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const service = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security' });
     await Incident.create({
+      user: testUserId,
       title: 'Outage',
       description: 'Down',
       service: service._id,
@@ -277,8 +329,9 @@ describe('API', () => {
   });
 
   it('re-syncs service health when an incident is deleted', async () => {
-    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
+    const service = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security', status: 'Outage' });
     const incident = await Incident.create({
+      user: testUserId,
       title: 'Outage',
       description: 'Down',
       service: service._id,
@@ -293,7 +346,7 @@ describe('API', () => {
   });
 
   it('toggles a runbook step by subdocument _id', async () => {
-    const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
+    const service = await Service.create({ user: testUserId, name: 'Auth API', ownerTeam: 'Security' });
     const created = await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${authToken}`)
@@ -326,7 +379,7 @@ describe('API', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .send({ name: '   ', ownerTeam: 'Core' })
       .expect(400);
-    const service = await Service.create({ name: 'Core API', ownerTeam: 'Core' });
+    const service = await Service.create({ user: testUserId, name: 'Core API', ownerTeam: 'Core' });
     await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${authToken}`)
@@ -342,6 +395,7 @@ describe('API', () => {
 
   it('auto-opens and auto-resolves incidents via POST /api/services/health-check', async () => {
     const service = await Service.create({
+      user: testUserId,
       name: 'Live API',
       ownerTeam: 'Platform',
       healthUrl: 'https://example.com/health',
@@ -399,7 +453,7 @@ describe('API', () => {
   });
 
   it('accepts external repo alerts via POST /api/webhooks/alert using x-api-key or x-webhook-secret', async () => {
-    const svc = await Service.create({ name: 'ExTrackify (Prod)', ownerTeam: 'Yash' });
+    const svc = await Service.create({ user: testUserId, name: 'ExTrackify (Prod)', ownerTeam: 'Yash' });
     assert.ok(svc.apiKey.startsWith('cp_live_'));
 
     await request(app)

@@ -28,7 +28,7 @@ CloudPulse solves this by providing:
   - Resolving or deleting all active incidents restores the service to `Operational`
 - **Interactive Runbook Checklists:** Attach ordered remediation steps (each stored with its own subdocument `_id`) and toggle individual steps via `PATCH /api/incidents/:id/runbook/:stepId`.
 - **Live Ops Summary, Filtering & Pagination:** View active incident counts, P1 alerts, degraded services, filter by status/severity/service/search, and paginate results (`page`, `limit`).
-- **Validation, Security & Error Handling:** Request-body validation, Mongoose schema validation, `helmet` security headers, `express-rate-limit` on `/api`, centralized Express error middleware (`400`, `404`, `409`, `500`), and inline UI error banners.
+- **Authentication & Error Handling:** Dashboard and service/incident API routes require a valid Bearer token. Login sessions are checked against `/api/auth/me` before loading dashboard data. Request validation, Mongoose schema validation, `helmet`, `express-rate-limit`, centralized API errors, and inline UI error banners are included.
 
 ---
 
@@ -84,12 +84,12 @@ cloudpulse-mern/
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | API health check |
-| `GET` | `/api/services` | List all services with active incident counts |
+| `GET` | `/api/services` | List services with active incident counts (authentication required) |
 | `POST` | `/api/services` | Register a new service |
 | `PATCH` | `/api/services/:id` | Update service metadata |
 | `DELETE` | `/api/services/:id` | Delete a service (blocked if incidents exist) |
-| `GET` | `/api/incidents` | List paginated incidents (`page`, `limit`, `status`, `severity`, `service`, `search`) |
-| `GET` | `/api/incidents/stats` | Get dashboard summary counts |
+| `GET` | `/api/incidents` | List paginated incidents (`page`, `limit`, `status`, `severity`, `service`, `search`) (authentication required) |
+| `GET` | `/api/incidents/stats` | Get dashboard summary counts (authentication required) |
 | `POST` | `/api/incidents` | Create incident and sync service health |
 | `PATCH` | `/api/incidents/:id` | Update status, runbook steps, or notes and re-sync health |
 | `PATCH` | `/api/incidents/:id/runbook/:stepId` | Toggle a single runbook step by subdocument `_id` |

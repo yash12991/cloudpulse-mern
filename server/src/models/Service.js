@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 
 const serviceSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, unique: true, trim: true, maxlength: 60 },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
     environment: {
       type: String,
       enum: ['production', 'staging', 'development'],
@@ -26,5 +27,7 @@ const serviceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+serviceSchema.index({ user: 1, name: 1 }, { unique: true });
 
 export default mongoose.model('Service', serviceSchema);

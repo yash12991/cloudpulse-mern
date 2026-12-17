@@ -8,7 +8,7 @@ function isNonEmptyString(val) {
 }
 
 function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&');
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -19,13 +19,14 @@ export async function getIncidents(req, res, next) {
     const { status, severity, service, search } = req.query;
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
-    const filter = {};
+    const filter = { user: req.user.id };
 
     if (status && status !== 'All') filter.status = status;
     if (severity && severity !== 'All') filter.severity = severity;
     if (service && service !== 'All') filter.service = service;
-    if (search && search.trim()) {
-      const regex = new RegExp(escapeRegex(search.trim()), 'i');
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    if (searchTerm) {
+      const regex = new RegExp(escapeRegex(searchTerm), 'i');
       filter.$or = [{ title: regex }, { description: regex }, { rootCause: regex }];
     }
 
@@ -55,13 +56,14 @@ export async function getIncidents(req, res, next) {
  */
 export async function getIncidentStats(req, res, next) {
   try {
+    const userId = req.user.id;
     const [total, open, investigating, resolved, p1Active, degradedServices] = await Promise.all([
-      Incident.countDocuments(),
-      Incident.countDocuments({ status: 'Open' }),
-      Incident.countDocuments({ status: 'Investigating' }),
-      Incident.countDocuments({ status: 'Resolved' }),
-      Incident.countDocuments({ severity: 'P1-Critical', status: { $ne: 'Resolved' } }),
-      Service.countDocuments({ status: { $ne: 'Operational' } }),
+      Incident.countDocuments({ user: userId }),
+      Incident.countDocuments({ user: userId, status: 'Open' }),
+      Incident.countDocuments({ user: userId, status: 'Investigating' }),
+      Incident.countDocuments({ user: userId, status: 'Resolved' }),
+      Incident.countDocuments({ user: userId, severity: 'P1-Critical', status: { $ne: 'Resolved' } }),
+      Service.countDocuments({ user: userId, status: { $ne: 'Operational' } }),
     ]);
 
     return res.json({ total, open, investigating, resolved, p1Active, degradedServices });
@@ -84,12 +86,13 @@ export async function createIncident(req, res, next) {
       return res.status(400).json({ message: 'runbookSteps must be an array.' });
     }
 
-    const targetService = await Service.findById(service);
+    const targetService = await Service.findOne({ _id: service, user: req.user.id });
     if (!targetService) {
       return res.status(404).json({ message: 'Target service not found' });
     }
 
     const incident = await Incident.create({
+      user: req.user.id,
       title,
       description,
       service,
@@ -112,7 +115,7 @@ export async function createIncident(req, res, next) {
  */
 export async function updateIncident(req, res, next) {
   try {
-    const existing = await Incident.findById(req.params.id);
+    const existing = await Incident.findOne({ _id: req.params.id, user: req.user.id });
     if (!existing) {
       return res.status(404).json({ message: 'Incident not found' });
     }
@@ -160,7 +163,7 @@ export async function updateIncident(req, res, next) {
  */
 export async function deleteIncident(req, res, next) {
   try {
-    const incident = await Incident.findByIdAndDelete(req.params.id);
+    const incident = await Incident.findOneAndDelete({ _id: req.params.id, user: req.user.id });
     if (!incident) {
       return res.status(404).json({ message: 'Incident not found' });
     }
@@ -177,7 +180,7 @@ export async function deleteIncident(req, res, next) {
  */
 export async function toggleRunbookStep(req, res, next) {
   try {
-    const incident = await Incident.findById(req.params.id);
+    const incident = await Incident.findOne({ _id: req.params.id, user: req.user.id });
     if (!incident) {
       return res.status(404).json({ message: 'Incident not found' });
     }

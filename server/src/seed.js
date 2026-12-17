@@ -11,9 +11,10 @@ async function seed() {
   await connectDB();
 
   await Promise.all([Incident.deleteMany({}), Service.deleteMany({}), User.deleteMany({})]);
+  await Service.syncIndexes();
 
   const demoPasswordHash = await bcrypt.hash('password123', 10);
-  await User.create({
+  const demoUser = await User.create({
     name: 'Yash Sonawane',
     email: 'demo@cloudpulse.dev',
     passwordHash: demoPasswordHash,
@@ -22,24 +23,28 @@ async function seed() {
 
   const services = await Service.insertMany([
     {
+      user: demoUser._id,
       name: 'ExTrackify (Prod)',
       environment: 'production',
       ownerTeam: 'Yash Sonawane',
       healthUrl: 'https://ex-trackify.vercel.app',
     },
     {
+      user: demoUser._id,
       name: 'WellnestProject (Prod)',
       environment: 'production',
       ownerTeam: 'Yash Sonawane',
       healthUrl: 'https://wellnest-project.vercel.app',
     },
     {
+      user: demoUser._id,
       name: 'yash-portfolio',
       environment: 'production',
       ownerTeam: 'Yash Sonawane',
       healthUrl: 'https://yashsonawane.is-a.dev',
     },
     {
+      user: demoUser._id,
       name: 'SavitaHospital-Prod',
       environment: 'production',
       ownerTeam: 'Yash Sonawane',
@@ -51,6 +56,7 @@ async function seed() {
 
   await Incident.insertMany([
     {
+      user: demoUser._id,
       title: 'JWT token verification latency spike on /oauth/token',
       description: 'P99 latency crossed 2.8s following Redis cluster failover.',
       service: extrackify._id,
@@ -64,6 +70,7 @@ async function seed() {
       rootCause: 'Connection pool did not evict half-open sockets after Redis failover.',
     },
     {
+      user: demoUser._id,
       title: 'Webhook retry queue backing up on Stripe events',
       description: 'Dead-letter queue grew by 420 events over 15 minutes.',
       service: wellnest._id,
@@ -75,6 +82,7 @@ async function seed() {
       ],
     },
     {
+      user: demoUser._id,
       title: 'TLS certificate renewal warning on custom domain',
       description: 'Cert-manager logged rate-limit warning; auto-resolved after backoff.',
       service: portfolio._id,

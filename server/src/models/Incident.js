@@ -7,6 +7,7 @@ const runbookStepSchema = new mongoose.Schema({
 
 const incidentSchema = new mongoose.Schema(
   {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, required: true, trim: true },
     service: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },

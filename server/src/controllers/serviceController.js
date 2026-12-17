@@ -1,38 +1,30 @@
-import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
 import { runAllHealthChecks, checkSingleService } from '../services/healthCheckService.js';
 
 /**
- * List all services along with their active incident counts.
+ * List all services owned by the signed-in user along with their active incident counts.
  */
 export async function getServices(req, res, next) {
   try {
-    const services = await Service.find().sort({ name: 1 }).lean();
+    const userId = req.user.id;
+    const services = await Service.find({ user: userId }).sort({ name: 1 }).lean();
     const activeCounts = await Incident.aggregate([
-      { $match: { status: { $ne: 'Resolved' } } },
+      {
+        $match: {
+          user: new mongoose.Types.ObjectId(userId),
+          status: { $ne: 'Resolved' },
+        },
+      },
       { $group: { _id: '$service', count: { $sum: 1 } } },
     ]);
 
-    const header = req.headers.authorization || '';
-    let isAuthenticated = false;
-    if (header.startsWith('Bearer ')) {
-      try {
-        jwt.verify(header.slice(7), process.env.JWT_SECRET || 'cloudpulse-dev-secret');
-        isAuthenticated = true;
-      } catch {
-        isAuthenticated = false;
-      }
-    }
-
     const countMap = new Map(activeCounts.map((item) => [item._id.toString(), item.count]));
-    const enriched = services.map((service) => {
-      const { apiKey, ...publicFields } = service;
-      return {
-        ...(isAuthenticated ? service : publicFields),
-        activeIncidentCount: countMap.get(service._id.toString()) || 0,
-      };
-    });
+    const enriched = services.map((service) => ({
+      ...service,
+      activeIncidentCount: countMap.get(service._id.toString()) || 0,
+    }));
 
     return res.json(enriched);
   } catch (err) {
@@ -72,6 +64,7 @@ export async function createService(req, res, next) {
     }
 
     const service = await Service.create({
+      user: req.user.id,
       name,
       environment,
       ownerTeam,
@@ -88,7 +81,7 @@ export async function createService(req, res, next) {
  */
 export async function triggerHealthChecks(req, res, next) {
   try {
-    const results = await runAllHealthChecks();
+    const results = await runAllHealthChecks(req.user.id);
     return res.json({ checked: results.length, results });
   } catch (err) {
     return next(err);
@@ -139,6 +132,7 @@ export async function connectGithubRepo(req, res, next) {
     }
 
     const service = await Service.create({
+      user: req.user.id,
       name: serviceName,
       environment,
       ownerTeam,
@@ -179,10 +173,11 @@ export async function updateService(req, res, next) {
       updates.environment = environment;
     }
 
-    const service = await Service.findByIdAndUpdate(req.params.id, updates, {
-      new: true,
-      runValidators: true,
-    });
+    const service = await Service.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      updates,
+      { new: true, runValidators: true }
+    );
 
     if (!service) {
       return res.status(404).json({ message: 'Service not found' });
@@ -199,14 +194,17 @@ export async function updateService(req, res, next) {
  */
 export async function deleteService(req, res, next) {
   try {
-    const linkedIncidents = await Incident.countDocuments({ service: req.params.id });
+    const linkedIncidents = await Incident.countDocuments({
+      service: req.params.id,
+      user: req.user.id,
+    });
     if (linkedIncidents > 0) {
       return res.status(400).json({
         message: 'Cannot delete a service with existing incidents. Delete its incidents first.',
       });
     }
 
-    const deleted = await Service.findByIdAndDelete(req.params.id);
+    const deleted = await Service.findOneAndDelete({ _id: req.params.id, user: req.user.id });
     if (!deleted) {
       return res.status(404).json({ message: 'Service not found' });
     }

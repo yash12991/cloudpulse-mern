@@ -51,6 +51,7 @@ router.post('/alert', async (req, res, next) => {
     }
 
     const incident = await Incident.create({
+      user: service.user,
       title,
       description,
       service: service._id,

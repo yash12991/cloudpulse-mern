@@ -54,6 +54,7 @@ export async function checkSingleService(service) {
   } else if (!existingAutoIncident) {
     const severity = statusCode >= 400 && statusCode < 500 ? 'P2-High' : 'P1-Critical';
     await Incident.create({
+      user: service.user,
       title: `${AUTO_PREFIX} ${service.name} health check failed`,
       description: `${service.healthUrl} failed automated check: ${errorDetail}.`,
       service: service._id,
@@ -79,10 +80,12 @@ export async function checkSingleService(service) {
 }
 
 /**
- * Run health checks for all services that define a healthUrl.
+ * Run health checks for all services that define a healthUrl (optionally scoped to one user).
  */
-export async function runAllHealthChecks() {
-  const services = await Service.find({ healthUrl: { $ne: '' } });
+export async function runAllHealthChecks(userId = null) {
+  const query = { healthUrl: { $ne: '' } };
+  if (userId) query.user = userId;
+  const services = await Service.find(query);
   const results = [];
   for (const service of services) {
     const result = await checkSingleService(service);
