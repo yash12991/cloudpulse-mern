@@ -19,6 +19,7 @@ import IncidentModal from './components/IncidentModal';
 import ServiceModal from './components/ServiceModal';
 import AuthModal from './components/AuthModal';
 import SetupModal from './components/SetupModal';
+import LandingPage from './components/LandingPage';
 import IncidentCard from './components/IncidentCard';
 
 const DEFAULT_FILTERS = {
@@ -52,14 +53,8 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [setupService, setSetupService] = useState(null);
   const dashboardRequestId = useRef(0);
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cloudpulse_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(localStorage.getItem('cloudpulse_token')));
 
   const showToast = (msg) => {
     setToast(msg);
@@ -87,6 +82,7 @@ export default function App() {
     } catch (err) {
       if (requestId === dashboardRequestId.current) {
         setError(err.message || 'Failed to load dashboard data.');
+        if (err.status === 401) setUser(null);
       }
     } finally {
       if (requestId === dashboardRequestId.current) setLoading(false);
@@ -94,13 +90,58 @@ export default function App() {
   }, [filters]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    let active = true;
+    const token = localStorage.getItem('cloudpulse_token');
+    if (!token) {
+      setAuthChecking(false);
+      return undefined;
+    }
+    api.me()
+      .then(({ user: currentUser }) => {
+        if (active) {
+          setUser(currentUser);
+          localStorage.setItem('cloudpulse_user', JSON.stringify(currentUser));
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem('cloudpulse_token');
+        localStorage.removeItem('cloudpulse_user');
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setServices([]);
+      setIncidents([]);
+      setStats({ total: 0, open: 0, investigating: 0, resolved: 0, p1Active: 0, degradedServices: 0 });
+      setError('Your session expired. Please sign in again.');
+      setShowAuthModal(false);
+    };
+    window.addEventListener('cloudpulse:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('cloudpulse:unauthorized', handleUnauthorized);
+  }, []);
+
+  useEffect(() => {
+    if (user && !authChecking) loadDashboard();
+    if (!user && !authChecking) {
+      setServices([]);
+      setIncidents([]);
+      setLoading(false);
+    }
+  }, [user, authChecking, loadDashboard]);
 
   const handleAuthSuccess = async (mode, payload) => {
     const data = mode === 'login' ? await api.login(payload) : await api.register(payload);
     localStorage.setItem('cloudpulse_token', data.token);
     localStorage.setItem('cloudpulse_user', JSON.stringify(data.user));
+    setLoading(true);
+    setError('');
     setUser(data.user);
     showToast(`Signed in as ${data.user.name}`);
   };
@@ -109,6 +150,10 @@ export default function App() {
     localStorage.removeItem('cloudpulse_token');
     localStorage.removeItem('cloudpulse_user');
     setUser(null);
+    setServices([]);
+    setIncidents([]);
+    setStats({ total: 0, open: 0, investigating: 0, resolved: 0, p1Active: 0, degradedServices: 0 });
+    setFilters(DEFAULT_FILTERS);
     showToast('Signed out');
   };
 
@@ -234,6 +279,33 @@ export default function App() {
     { key: 'Investigating', label: 'Investigating', count: stats.investigating },
     { key: 'Resolved', label: 'Resolved', count: stats.resolved },
   ];
+
+  if (authChecking) {
+    return <div className="auth-gate"><div className="auth-gate-card">Checking your session…</div></div>;
+  }
+
+  if (!user) {
+    return (
+      <>
+        {error && (
+          <div className="error-banner" style={{ maxWidth: 1200, margin: '16px auto 0' }} role="alert">
+            {error}
+          </div>
+        )}
+        <LandingPage
+          onEnterDashboard={() => setShowAuthModal(true)}
+          onOpenAuth={() => setShowAuthModal(true)}
+        />
+        {showAuthModal && (
+          <AuthModal
+            isOpen
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={handleAuthSuccess}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="app-shell">

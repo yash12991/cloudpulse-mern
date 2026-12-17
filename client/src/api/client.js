@@ -13,7 +13,14 @@ async function request(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || `Request failed (${res.status})`);
+    const error = new Error(data.message || `Request failed (${res.status})`);
+    error.status = res.status;
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
+      localStorage.removeItem('cloudpulse_token');
+      localStorage.removeItem('cloudpulse_user');
+      window.dispatchEvent(new Event('cloudpulse:unauthorized'));
+    }
+    throw error;
   }
   return data;
 }
