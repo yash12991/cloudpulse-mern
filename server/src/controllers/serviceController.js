@@ -101,8 +101,9 @@ export async function connectGithubRepo(req, res, next) {
       });
     }
 
-    const apiUrl = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}`;
-    const ghRes = await fetch(apiUrl, {
+    const repoPageUrl = `https://github.com/${parsed.owner}/${parsed.repo}`;
+    const ghRes = await fetch(repoPageUrl, {
+      method: 'HEAD',
       headers: { 'User-Agent': 'CloudPulse-Monitor/1.0' },
       signal: AbortSignal.timeout(5000),
     });
@@ -114,7 +115,7 @@ export async function connectGithubRepo(req, res, next) {
       name: `${parsed.owner}/${parsed.repo}`,
       environment,
       ownerTeam: `@${parsed.owner}`,
-      healthUrl: apiUrl,
+      healthUrl: repoPageUrl,
     });
 
     await checkSingleService(service);

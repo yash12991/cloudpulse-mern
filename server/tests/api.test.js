@@ -319,7 +319,7 @@ describe('API', () => {
 
       assert.equal(res.body.name, 'yash12991/ExTrackify');
       assert.equal(res.body.ownerTeam, '@yash12991');
-      assert.equal(res.body.healthUrl, 'https://api.github.com/repos/yash12991/ExTrackify');
+      assert.equal(res.body.healthUrl, 'https://github.com/yash12991/ExTrackify');
       assert.equal(res.body.status, 'Operational');
     } finally {
       globalThis.fetch = originalFetch;

@@ -22,13 +22,13 @@ async function seed() {
       name: 'github-cloudpulse-repo',
       environment: 'production',
       ownerTeam: 'DevOps',
-      healthUrl: 'https://api.github.com/repos/yash12991/cloudpulse-mern',
+      healthUrl: 'https://github.com/yash12991/cloudpulse-mern',
     },
     {
       name: 'github-ysui-repo',
       environment: 'staging',
       ownerTeam: 'Frontend UI',
-      healthUrl: 'https://api.github.com/repos/yash12991/YSUI',
+      healthUrl: 'https://github.com/yash12991/YSUI',
     },
     {
       name: 'billing-worker',
