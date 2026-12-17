@@ -116,7 +116,7 @@ cp .env.example .env
 ```
 Edit `server/.env` and set your `MONGODB_URI`:
 ```env
-PORT=5000
+PORT=5001
 MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/cloudpulse?retryWrites=true&w=majority
 CLIENT_URL=http://localhost:5173
 ```
@@ -140,7 +140,7 @@ npm run seed
 
 ### Start backend & frontend (in two terminals)
 ```bash
-# Terminal 1 — Backend (http://localhost:5000)
+# Terminal 1 — Backend (http://localhost:5001)
 cd server
 npm run dev
 
