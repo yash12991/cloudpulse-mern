@@ -12,19 +12,38 @@ async function seed() {
   await Service.deleteMany({});
 
   const services = await Service.insertMany([
-    { name: 'auth-gateway', environment: 'production', ownerTeam: 'Platform Security' },
-    { name: 'billing-worker', environment: 'production', ownerTeam: 'Payments Core' },
-    { name: 'kube-ingress', environment: 'production', ownerTeam: 'Cloud Infra' },
-    { name: 'analytics-etl', environment: 'staging', ownerTeam: 'Data Engineering' },
+    {
+      name: 'cloudpulse-api',
+      environment: 'production',
+      ownerTeam: 'Platform Core',
+      healthUrl: 'http://localhost:5001/api/health',
+    },
+    {
+      name: 'github-cloudpulse-repo',
+      environment: 'production',
+      ownerTeam: 'DevOps',
+      healthUrl: 'https://api.github.com/repos/yash12991/cloudpulse-mern',
+    },
+    {
+      name: 'github-ysui-repo',
+      environment: 'staging',
+      ownerTeam: 'Frontend UI',
+      healthUrl: 'https://api.github.com/repos/yash12991/YSUI',
+    },
+    {
+      name: 'billing-worker',
+      environment: 'production',
+      ownerTeam: 'Payments Core',
+    },
   ]);
 
-  const [auth, billing, ingress, analytics] = services;
+  const [apiSvc, , ysuiSvc, billing] = services;
 
   await Incident.insertMany([
     {
       title: 'JWT token verification latency spike on /oauth/token',
       description: 'P99 latency crossed 2.8s following Redis cluster failover.',
-      service: auth._id,
+      service: apiSvc._id,
       severity: 'P1-Critical',
       status: 'Investigating',
       runbookSteps: [
@@ -48,7 +67,7 @@ async function seed() {
     {
       title: 'TLS certificate renewal warning on staging ingress',
       description: 'Cert-manager logged rate-limit warning; auto-resolved after backoff.',
-      service: analytics._id,
+      service: ysuiSvc._id,
       severity: 'P3-Medium',
       status: 'Resolved',
       runbookSteps: [

@@ -14,6 +14,9 @@ const serviceSchema = new mongoose.Schema(
       enum: ['Operational', 'Degraded', 'Outage'],
       default: 'Operational',
     },
+    healthUrl: { type: String, trim: true, default: '' },
+    lastCheckedAt: { type: Date, default: null },
+    lastResponseTimeMs: { type: Number, default: null },
   },
   { timestamps: true }
 );

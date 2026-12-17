@@ -6,6 +6,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
   const [name, setName] = useState('');
   const [environment, setEnvironment] = useState('production');
   const [ownerTeam, setOwnerTeam] = useState('');
+  const [healthUrl, setHealthUrl] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -26,6 +27,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
         name: name.trim(),
         environment,
         ownerTeam: ownerTeam.trim(),
+        healthUrl: healthUrl.trim(),
       });
       onClose();
     } catch (err) {
@@ -82,6 +84,17 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
               value={ownerTeam}
               onChange={(e) => setOwnerTeam(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="service-health-url">Health Check URL (optional)</label>
+            <input
+              id="service-health-url"
+              type="url"
+              placeholder="https://api.github.com/repos/yash12991/cloudpulse-mern"
+              value={healthUrl}
+              onChange={(e) => setHealthUrl(e.target.value)}
             />
           </div>
 

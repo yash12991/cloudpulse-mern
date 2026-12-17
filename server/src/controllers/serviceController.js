@@ -1,5 +1,6 @@
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
+import { runAllHealthChecks } from '../services/healthCheckService.js';
 
 /**
  * List all services along with their active incident counts.
@@ -28,21 +29,52 @@ function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
 }
 
+function isValidHttpUrl(val) {
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Create a new monitored service.
  */
 export async function createService(req, res, next) {
   try {
-    const { name, environment, ownerTeam } = req.body;
+    const { name, environment, ownerTeam, healthUrl } = req.body;
     if (!isNonEmptyString(name) || !isNonEmptyString(ownerTeam)) {
       return res.status(400).json({ message: 'Service name and ownerTeam are required non-empty strings.' });
     }
     if (environment !== undefined && typeof environment !== 'string') {
       return res.status(400).json({ message: 'environment must be a string.' });
     }
+    if (healthUrl !== undefined && healthUrl !== '') {
+      if (typeof healthUrl !== 'string' || !isValidHttpUrl(healthUrl.trim())) {
+        return res.status(400).json({ message: 'healthUrl must be a valid http(s) URL.' });
+      }
+    }
 
-    const service = await Service.create({ name, environment, ownerTeam });
+    const service = await Service.create({
+      name,
+      environment,
+      ownerTeam,
+      healthUrl: healthUrl ? healthUrl.trim() : '',
+    });
     return res.status(201).json({ ...service.toObject(), activeIncidentCount: 0 });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Run automated HTTP health checks for all services with a healthUrl.
+ */
+export async function triggerHealthChecks(req, res, next) {
+  try {
+    const results = await runAllHealthChecks();
+    return res.json({ checked: results.length, results });
   } catch (err) {
     return next(err);
   }

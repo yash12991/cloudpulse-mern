@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Flame,
   Plus,
+  RefreshCw,
   Search,
   Server,
   ShieldCheck,
@@ -38,6 +39,7 @@ export default function App() {
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
+  const [checkingHealth, setCheckingHealth] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [showIncidentModal, setShowIncidentModal] = useState(false);
@@ -115,6 +117,25 @@ export default function App() {
       showToast(`Service "${name}" removed`);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleRunHealthChecks = async () => {
+    setCheckingHealth(true);
+    try {
+      setError('');
+      const res = await api.runHealthChecks();
+      await loadDashboard();
+      const failed = res.results.filter((r) => !r.ok).length;
+      showToast(
+        failed > 0
+          ? `Checked ${res.checked} endpoints (${failed} failing)`
+          : `Checked ${res.checked} endpoints — all healthy`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCheckingHealth(false);
     }
   };
 
@@ -207,6 +228,16 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleRunHealthChecks}
+              disabled={checkingHealth || services.length === 0}
+              title="Ping all services with a Health Check URL"
+            >
+              <RefreshCw size={16} />
+              {checkingHealth ? 'Checking…' : 'Run Health Checks'}
+            </button>
             <button type="button" className="btn-secondary" onClick={() => setShowServiceModal(true)}>
               <Server size={16} />
               Register Service
@@ -317,6 +348,9 @@ export default function App() {
                       <span className="service-sub">
                         <span className="env-tag">{svc.environment}</span>
                         <span>{svc.ownerTeam}</span>
+                        {svc.lastResponseTimeMs != null && (
+                          <span>· {svc.lastResponseTimeMs}ms</span>
+                        )}
                       </span>
                     </div>
                     <div className="service-right">

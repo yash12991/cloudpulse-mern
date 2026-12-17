@@ -275,4 +275,31 @@ describe('API', () => {
       })
       .expect(400);
   });
+
+  it('auto-opens and auto-resolves incidents via POST /api/services/health-check', async () => {
+    const service = await Service.create({
+      name: 'Live API',
+      ownerTeam: 'Platform',
+      healthUrl: 'https://example.com/health',
+    });
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => ({ ok: false, status: 503 });
+      const failRes = await request(app).post('/api/services/health-check').expect(200);
+      assert.equal(failRes.body.checked, 1);
+      assert.equal(failRes.body.results[0].ok, false);
+      assert.equal(failRes.body.results[0].status, 'Outage');
+
+      const openIncidents = await Incident.find({ service: service._id, status: 'Open' });
+      assert.equal(openIncidents.length, 1);
+
+      globalThis.fetch = async () => ({ ok: true, status: 200 });
+      const recoverRes = await request(app).post('/api/services/health-check').expect(200);
+      assert.equal(recoverRes.body.results[0].ok, true);
+      assert.equal(recoverRes.body.results[0].status, 'Operational');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
