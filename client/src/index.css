@@ -1,11 +1,11 @@
 :root {
-  --bg: #080c14;
-  --surface: rgba(15, 23, 42, 0.58);
-  --surface-elevated: rgba(30, 41, 59, 0.52);
-  --surface-hover: rgba(51, 65, 85, 0.55);
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --bg: #0b0e14;
+  --surface: #12161f;
+  --surface-elevated: #181d28;
+  --surface-hover: #1f2634;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --glass-highlight: none;
   --text: #f8fafc;
   --text-secondary: #cbd5e1;
   --muted: #94a3b8;
@@ -14,8 +14,8 @@
   --danger: #ef4444;
   --warning: #f59e0b;
   --ok: #10b981;
-  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 18px 48px rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.6);
 }
 
 * {
@@ -40,17 +40,10 @@ body {
 }
 
 .glass-mesh {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(640px circle at 12% 8%, rgba(38, 132, 255, 0.14), transparent 60%),
-    radial-gradient(520px circle at 88% 18%, rgba(6, 182, 212, 0.1), transparent 60%),
-    radial-gradient(600px circle at 50% 95%, rgba(16, 185, 129, 0.06), transparent 60%);
+  display: none;
 }
 
-/* Atlassian Glassmorphic Topbar */
+/* Atlassian Solid Topbar */
 .topbar {
   position: sticky;
   top: 12px;
@@ -61,11 +54,9 @@ body {
   gap: 16px;
   padding: 10px 16px;
   margin-bottom: 16px;
-  background: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  box-shadow: var(--shadow-sm);
   border-radius: 10px;
   flex-wrap: wrap;
 }
@@ -1175,26 +1166,10 @@ textarea:focus {
   padding: 20px 24px 64px;
   display: flex;
   flex-direction: column;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 .landing-ambient {
-  position: fixed;
-  top: -140px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 780px;
-  height: 420px;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(16, 185, 129, 0.11) 0%,
-    rgba(255, 255, 255, 0.04) 40%,
-    transparent 70%
-  );
-  filter: blur(48px);
-  pointer-events: none;
-  z-index: 0;
+  display: none;
 }
 
 .landing-nav {
