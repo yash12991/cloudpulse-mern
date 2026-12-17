@@ -46,7 +46,18 @@ router.post('/connect', async (req, res, next) => {
     const { service, error } = await resolveServiceFromHeaders(req, req.body?.serviceName);
     if (error) return res.status(error.status).json({ message: error.message });
 
-    await Service.findByIdAndUpdate(service._id, { lastWebhookAt: new Date() });
+    const updates = { lastWebhookAt: new Date() };
+    if (req.body?.services && typeof req.body.services === 'object') {
+      updates.subServices = Object.entries(req.body.services).map(([name, val]) => ({
+        name,
+        status: String(val),
+      }));
+    }
+    if (typeof req.body?.healthUrl === 'string' && req.body.healthUrl.startsWith('http')) {
+      updates.healthUrl = req.body.healthUrl.trim();
+    }
+
+    await Service.findByIdAndUpdate(service._id, updates);
     return res.json({ connected: true, service: service.name });
   } catch (err) {
     return next(err);
