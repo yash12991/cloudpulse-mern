@@ -1,7 +1,11 @@
+import mongoose from 'mongoose';
 import Incident from '../models/Incident.js';
 import Service from '../models/Service.js';
 import { syncServiceHealth } from '../services/healthSyncService.js';
 import { suggestRunbookSteps } from '../services/runbookAiService.js';
+
+const VALID_STATUSES = new Set(['Open', 'Investigating', 'Resolved']);
+const VALID_SEVERITIES = new Set(['P1-Critical', 'P2-High', 'P3-Medium', 'P4-Low']);
 
 function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
@@ -21,9 +25,24 @@ export async function getIncidents(req, res, next) {
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
     const filter = { user: req.user.id };
 
-    if (status && status !== 'All') filter.status = status;
-    if (severity && severity !== 'All') filter.severity = severity;
-    if (service && service !== 'All') filter.service = service;
+    if (status !== undefined && status !== 'All') {
+      if (typeof status !== 'string' || !VALID_STATUSES.has(status)) {
+        return res.status(400).json({ message: 'Invalid status filter.' });
+      }
+      filter.status = status;
+    }
+    if (severity !== undefined && severity !== 'All') {
+      if (typeof severity !== 'string' || !VALID_SEVERITIES.has(severity)) {
+        return res.status(400).json({ message: 'Invalid severity filter.' });
+      }
+      filter.severity = severity;
+    }
+    if (service !== undefined && service !== 'All') {
+      if (typeof service !== 'string' || !mongoose.isValidObjectId(service)) {
+        return res.status(400).json({ message: 'Invalid service filter.' });
+      }
+      filter.service = service;
+    }
     const searchTerm = typeof search === 'string' ? search.trim() : '';
     if (searchTerm) {
       const regex = new RegExp(escapeRegex(searchTerm), 'i');

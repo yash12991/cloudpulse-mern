@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import mongoose from 'mongoose';
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
+import User from '../models/User.js';
 import { syncServiceHealth } from '../services/healthSyncService.js';
 
 const router = Router();
@@ -56,7 +58,8 @@ function verifyHmacSignature(req, secret) {
     return { present: true, valid: false, reason: 'Replay detected: webhook signature already used.' };
   }
 
-  const payload = `${tsHeader}.${JSON.stringify(req.body || {})}`;
+  const rawPayload = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body || {});
+  const payload = `${tsHeader}.${rawPayload}`;
   const expected = `sha256=${crypto.createHmac('sha256', secret).update(payload).digest('hex')}`;
   if (!safeEqual(sigHeader, expected)) {
     return { present: true, valid: false, reason: 'Invalid HMAC webhook signature.' };
@@ -104,11 +107,39 @@ async function resolveServiceFromRequest(req, serviceName) {
   const webhookSecret = req.headers['x-webhook-secret'];
   const expectedSecret = process.env.WEBHOOK_SECRET;
   if (expectedSecret && typeof webhookSecret === 'string' && safeEqual(webhookSecret, expectedSecret)) {
-    if (!serviceName) {
-      return { error: { status: 400, message: 'serviceName is required when using x-webhook-secret.' } };
+    if (typeof serviceName !== 'string' || !serviceName.trim()) {
+      return { error: { status: 400, message: 'serviceName must be a non-empty string when using x-webhook-secret.' } };
     }
-    const service = await Service.findOne({ name: serviceName });
-    if (!service) return { error: { status: 404, message: `Service "${serviceName}" not found.` } };
+    const trimmedName = serviceName.trim();
+    const { userId, userEmail } = req.body || {};
+    let service = null;
+
+    if (userId !== undefined) {
+      if (typeof userId !== 'string' || !mongoose.isValidObjectId(userId)) {
+        return { error: { status: 400, message: 'userId must be a valid ObjectId.' } };
+      }
+      service = await Service.findOne({ name: trimmedName, user: userId });
+    } else if (userEmail !== undefined) {
+      if (typeof userEmail !== 'string' || !userEmail.trim()) {
+        return { error: { status: 400, message: 'userEmail must be a non-empty string.' } };
+      }
+      const owner = await User.findOne({ email: userEmail.trim().toLowerCase() }).select('_id').lean();
+      if (!owner) return { error: { status: 404, message: `User "${userEmail}" not found.` } };
+      service = await Service.findOne({ name: trimmedName, user: owner._id });
+    } else {
+      const matches = await Service.find({ name: trimmedName }).limit(2);
+      if (matches.length > 1) {
+        return {
+          error: {
+            status: 409,
+            message: `Multiple users have a service named "${trimmedName}". Provide userEmail, userId, or use x-api-key.`,
+          },
+        };
+      }
+      service = matches[0] || null;
+    }
+
+    if (!service) return { error: { status: 404, message: `Service "${trimmedName}" not found.` } };
 
     const hmacCheck = verifyHmacSignature(req, expectedSecret);
     if (hmacCheck.present && !hmacCheck.valid) {
@@ -164,22 +195,15 @@ router.post('/alert', async (req, res, next) => {
     const { service, error } = await resolveServiceFromRequest(req, serviceName);
     if (error) return res.status(error.status).json({ message: error.message });
 
-    const incident = await Incident.create({
-      user: service.user,
-      title: title.trim().slice(0, 120),
-      description: description.trim().slice(0, 2000),
-      service: service._id,
-      severity,
-      status: 'Open',
-      runbookSteps: [{ step: `Inspect ${service.name} logs from webhook alert` }],
-    });
+    const normalizedTitle = title.trim().slice(0, 120);
+    const normalizedDescription = description.trim().slice(0, 2000);
 
     const serviceUpdates = { lastWebhookAt: new Date() };
     if (Array.isArray(service.subServices) && service.subServices.length > 0) {
       const targetSub = typeof subService === 'string' && subService.trim()
         ? subService.trim().toLowerCase()
         : null;
-      const lowerTitle = title.toLowerCase();
+      const lowerTitle = normalizedTitle.toLowerCase();
       const subStatus = severity === 'P1-Critical' ? 'down' : 'degraded';
       let changed = false;
       const updatedSubs = service.subServices.map((s) => {
@@ -192,6 +216,30 @@ router.post('/alert', async (req, res, next) => {
       });
       if (changed) serviceUpdates.subServices = updatedSubs;
     }
+
+    const existingActive = await Incident.findOne({
+      service: service._id,
+      title: normalizedTitle,
+      status: { $ne: 'Resolved' },
+    });
+
+    if (existingActive) {
+      existingActive.description = normalizedDescription;
+      await existingActive.save();
+      await Service.findByIdAndUpdate(service._id, serviceUpdates);
+      await syncServiceHealth(service._id);
+      return res.status(200).json({ ...existingActive.toObject(), deduplicated: true });
+    }
+
+    const incident = await Incident.create({
+      user: service.user,
+      title: normalizedTitle,
+      description: normalizedDescription,
+      service: service._id,
+      severity,
+      status: 'Open',
+      runbookSteps: [{ step: `Inspect ${service.name} logs from webhook alert` }],
+    });
 
     await Service.findByIdAndUpdate(service._id, serviceUpdates);
     await syncServiceHealth(service._id);

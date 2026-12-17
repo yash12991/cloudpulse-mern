@@ -5,7 +5,13 @@ import { safeFetch, readBoundedJson } from '../utils/ssrfGuard.js';
 
 const AUTO_PREFIX = '[Auto-Monitor]';
 const CONCURRENCY_LIMIT = 5;
+const DEFAULT_FAILURE_THRESHOLD = 2;
 const inFlightChecks = new Map();
+
+function getFailureThreshold() {
+  const parsed = Number.parseInt(process.env.AUTO_MONITOR_FAILURE_THRESHOLD || '', 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : DEFAULT_FAILURE_THRESHOLD;
+}
 
 /**
  * Ping a service's healthUrl with SSRF protection and deduplicated concurrent execution.
@@ -67,17 +73,20 @@ async function performHealthCheck(service) {
   }
 
   const responseTimeMs = Date.now() - startedAt;
+  const threshold = getFailureThreshold();
+  const nextFailures = ok ? 0 : (service.consecutiveFailures || 0) + 1;
 
   await Service.findByIdAndUpdate(service._id, {
     lastCheckedAt: new Date(),
     lastResponseTimeMs: responseTimeMs,
+    consecutiveFailures: nextFailures,
     ...(subServices.length > 0 ? { subServices } : {}),
   });
 
   const existingAutoIncident = await Incident.findOne({
     service: service._id,
     status: { $ne: 'Resolved' },
-    title: { $regex: `^\\[Auto-Monitor\\]` },
+    isAutoMonitor: true,
   });
 
   if (ok) {
@@ -87,13 +96,13 @@ async function performHealthCheck(service) {
       existingAutoIncident.resolutionNotes = `Automated health check recovered (HTTP ${statusCode} in ${responseTimeMs}ms).`;
       await existingAutoIncident.save();
     }
-  } else if (!existingAutoIncident) {
+  } else if (!existingAutoIncident && nextFailures >= threshold) {
     const severity = statusCode >= 400 && statusCode < 500 ? 'P2-High' : 'P1-Critical';
     try {
       await Incident.create({
         user: service.user,
         title: `${AUTO_PREFIX} ${service.name} health check failed`,
-        description: `${service.healthUrl} failed automated check: ${errorDetail}.`,
+        description: `${service.healthUrl} failed ${nextFailures} consecutive automated checks: ${errorDetail}.`,
         service: service._id,
         severity,
         status: 'Open',

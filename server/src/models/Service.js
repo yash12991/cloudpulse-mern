@@ -26,6 +26,7 @@ const serviceSchema = new mongoose.Schema(
     lastCheckedAt: { type: Date, default: null },
     lastWebhookAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },
+    consecutiveFailures: { type: Number, default: 0 },
     subServices: {
       type: [
         {

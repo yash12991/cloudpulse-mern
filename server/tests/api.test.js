@@ -408,6 +408,15 @@ describe('API', () => {
     const originalFetch = globalThis.fetch;
     try {
       globalThis.fetch = async () => ({ ok: false, status: 503 });
+      // 1st transient failure should not open a noisy P1 incident yet
+      const firstFail = await request(app)
+        .post('/api/services/health-check')
+        .set('Authorization', `Bearer ${authToken}`)
+        .expect(200);
+      assert.equal(firstFail.body.results[0].ok, false);
+      assert.equal(firstFail.body.results[0].status, 'Operational');
+
+      // 2nd consecutive failure opens the [Auto-Monitor] incident
       const failRes = await request(app)
         .post('/api/services/health-check')
         .set('Authorization', `Bearer ${authToken}`)
@@ -586,6 +595,7 @@ describe('API', () => {
       name: 'Concurrent API',
       ownerTeam: 'Platform',
       healthUrl: 'https://93.184.216.34/health',
+      consecutiveFailures: 1,
     });
 
     const originalFetch = globalThis.fetch;
@@ -680,6 +690,118 @@ describe('API', () => {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) delete process.env.LLM_API_KEY;
       else process.env.LLM_API_KEY = originalKey;
+    }
+  });
+
+  it('blocks NoSQL operator injection in getIncidents and x-webhook-secret', async () => {
+    await request(app)
+      .get('/api/incidents?status[$ne]=Resolved')
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(400);
+
+    const prevSecret = process.env.WEBHOOK_SECRET;
+    process.env.WEBHOOK_SECRET = 'test-webhook-secret';
+    try {
+      await request(app)
+        .post('/api/webhooks/alert')
+        .set('x-webhook-secret', 'test-webhook-secret')
+        .send({ serviceName: { $ne: null }, title: 'Injected', description: 'Should fail' })
+        .expect(400);
+    } finally {
+      if (prevSecret === undefined) delete process.env.WEBHOOK_SECRET;
+      else process.env.WEBHOOK_SECRET = prevSecret;
+    }
+  });
+
+  it('prevents cross-user lookup collisions on x-webhook-secret', async () => {
+    const otherUser = await User.create({
+      name: 'Other Engineer',
+      email: 'other@cloudpulse.dev',
+      passwordHash: 'hash',
+    });
+    await Service.create({ user: testUserId, name: 'Shared API', ownerTeam: 'Team A' });
+    await Service.create({ user: otherUser._id, name: 'Shared API', ownerTeam: 'Team B' });
+
+    const prevSecret = process.env.WEBHOOK_SECRET;
+    process.env.WEBHOOK_SECRET = 'test-webhook-secret';
+    try {
+      await request(app)
+        .post('/api/webhooks/alert')
+        .set('x-webhook-secret', 'test-webhook-secret')
+        .send({ serviceName: 'Shared API', title: 'Ambiguous alert', description: 'No owner' })
+        .expect(409);
+
+      const scoped = await request(app)
+        .post('/api/webhooks/alert')
+        .set('x-webhook-secret', 'test-webhook-secret')
+        .send({
+          serviceName: 'Shared API',
+          userEmail: 'other@cloudpulse.dev',
+          title: 'Scoped alert',
+          description: 'Lands on other user service',
+        })
+        .expect(201);
+      assert.equal(String(scoped.body.user), String(otherUser._id));
+    } finally {
+      if (prevSecret === undefined) delete process.env.WEBHOOK_SECRET;
+      else process.env.WEBHOOK_SECRET = prevSecret;
+    }
+  });
+
+  it('deduplicates active webhook alerts and verifies raw-body HMAC signatures', async () => {
+    const svc = await Service.create({ user: testUserId, name: 'Dedup App', ownerTeam: 'Ops' });
+    const rawJson = '{\n  "title": "Flapping 502",\n  "description": "First occurrence",\n  "severity": "P2-High"\n}';
+    const ts = String(Date.now());
+    const sig = `sha256=${crypto
+      .createHmac('sha256', svc.apiKey)
+      .update(`${ts}.${rawJson}`)
+      .digest('hex')}`;
+
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('Content-Type', 'application/json')
+      .set('x-api-key', svc.apiKey)
+      .set('x-cloudpulse-timestamp', ts)
+      .set('x-cloudpulse-signature', sig)
+      .send(rawJson)
+      .expect(201);
+
+    const dupRes = await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-api-key', svc.apiKey)
+      .send({ title: 'Flapping 502', description: 'Second occurrence', severity: 'P2-High' })
+      .expect(200);
+    assert.equal(dupRes.body.deduplicated, true);
+
+    const active = await Incident.find({ service: svc._id, status: { $ne: 'Resolved' } });
+    assert.equal(active.length, 1);
+  });
+
+  it('only auto-resolves incidents with isAutoMonitor: true', async () => {
+    const svc = await Service.create({
+      user: testUserId,
+      name: 'Manual Title Service',
+      ownerTeam: 'Ops',
+      healthUrl: 'https://93.184.216.34/health',
+    });
+    const manual = await Incident.create({
+      user: testUserId,
+      title: '[Auto-Monitor] Manual user incident',
+      description: 'Created manually by engineer',
+      service: svc._id,
+      severity: 'P2-High',
+      status: 'Open',
+      isAutoMonitor: false,
+    });
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => ({ ok: true, status: 200 });
+      await checkSingleService(svc);
+      const refreshed = await Incident.findById(manual._id);
+      assert.equal(refreshed.status, 'Open');
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

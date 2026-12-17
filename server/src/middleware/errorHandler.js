@@ -26,5 +26,9 @@ export function errorHandler(err, req, res, next) {
     message = 'Origin is not allowed.';
   }
 
+  if (statusCode >= 500) {
+    console.error(err);
+  }
+
   return res.status(statusCode).json({ message });
 }
