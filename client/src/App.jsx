@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Flame,
+  HelpCircle,
   Key,
   LogIn,
   LogOut,
@@ -21,6 +22,7 @@ import AuthModal from './components/AuthModal';
 import SetupModal from './components/SetupModal';
 import LandingPage from './components/LandingPage';
 import IncidentCard from './components/IncidentCard';
+import HelpModal from './components/HelpModal';
 
 const DEFAULT_FILTERS = {
   status: 'All',
@@ -52,6 +54,10 @@ export default function App() {
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(
+    () => localStorage.getItem('cloudpulse_onboarding_dismissed') === '1'
+  );
   const [setupService, setSetupService] = useState(null);
   const dashboardRequestId = useRef(0);
   const [user, setUser] = useState(null);
@@ -363,6 +369,15 @@ export default function App() {
             )}
             <button
               type="button"
+              className="btn-ghost"
+              onClick={() => setShowHelpModal(true)}
+              title="How to use CloudPulse"
+            >
+              <HelpCircle size={15} />
+              Help
+            </button>
+            <button
+              type="button"
               className="btn-secondary"
               onClick={handleRefresh}
               disabled={refreshing || loading}
@@ -407,6 +422,50 @@ export default function App() {
         <div className="error-banner" role="alert">
           {error}
         </div>
+      )}
+
+      {!loading && services.length === 0 && !onboardingDismissed && (
+        <section className="onboarding-banner" aria-label="Getting started">
+          <div className="onboarding-copy">
+            <strong>Welcome to CloudPulse — Get started in 3 steps</strong>
+            <div className="onboarding-steps-inline">
+              <span>1. Register your service</span>
+              <span>→</span>
+              <span>2. Copy Connection URI (.env) via Setup</span>
+              <span>→</span>
+              <span>3. Monitor health &amp; resolve incidents</span>
+            </div>
+          </div>
+          <div className="onboarding-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setShowHelpModal(true)}
+            >
+              <HelpCircle size={14} />
+              Full Guide
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => requireSignedIn(() => setShowServiceModal(true))}
+            >
+              <Plus size={14} />
+              Register First Service
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                localStorage.setItem('cloudpulse_onboarding_dismissed', '1');
+                setOnboardingDismissed(true);
+              }}
+              aria-label="Dismiss getting started"
+            >
+              ×
+            </button>
+          </div>
+        </section>
       )}
 
       <div className="jira-workspace">
@@ -768,6 +827,12 @@ export default function App() {
       {setupService && (
         <SetupModal service={setupService} onClose={() => setSetupService(null)} />
       )}
+
+      <HelpModal
+        isOpen={showHelpModal}
+        onClose={() => setShowHelpModal(false)}
+        onRegisterService={() => requireSignedIn(() => setShowServiceModal(true))}
+      />
     </div>
   );
 }
