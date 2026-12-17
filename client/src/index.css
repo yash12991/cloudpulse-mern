@@ -39,15 +39,20 @@ body {
 
 /* Topbar */
 .topbar {
+  position: sticky;
+  top: 14px;
+  z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
   padding: 12px 16px;
   margin-bottom: 20px;
-  background: var(--surface);
+  background: rgba(17, 17, 20, 0.86);
+  backdrop-filter: blur(14px);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
   flex-wrap: wrap;
 }
 
@@ -187,11 +192,26 @@ button:disabled {
 .stat-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-top: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.stat-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.stat-card.alert {
+  border-top-color: rgba(239, 68, 68, 0.65);
+}
+
+.stat-card.ok {
+  border-top-color: rgba(16, 185, 129, 0.65);
 }
 
 .stat-top {
@@ -214,7 +234,8 @@ button:disabled {
 .stat-card.ok .stat-icon { color: #34d399; }
 
 .stat-value {
-  font-size: 1.75rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.85rem;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -226,17 +247,33 @@ button:disabled {
   color: var(--muted);
 }
 
-/* Main Layout */
+/* Main Layout: Incidents main column (left) + Service Registry sidebar (right) */
 .main-grid {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: 1fr 360px;
   gap: 16px;
   align-items: start;
+}
+
+.services-panel {
+  order: 2;
+}
+
+.incidents-panel {
+  order: 1;
 }
 
 @media (max-width: 960px) {
   .main-grid {
     grid-template-columns: 1fr;
+  }
+
+  .services-panel {
+    order: 1;
+  }
+
+  .incidents-panel {
+    order: 2;
   }
 }
 
@@ -244,8 +281,8 @@ button:disabled {
 .incidents-panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: 12px;
+  padding: 18px;
 }
 
 .panel-header {
@@ -403,9 +440,19 @@ button:disabled {
   flex-shrink: 0;
 }
 
-.health-dot.operational { background: var(--ok); }
-.health-dot.degraded { background: var(--warning); }
-.health-dot.outage { background: var(--danger); }
+.health-dot.operational {
+  background: var(--ok);
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+  animation: pulse-ring 2.2s infinite;
+}
+.health-dot.degraded {
+  background: var(--warning);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+}
+.health-dot.outage {
+  background: var(--danger);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+}
 
 .health-badge {
   font-size: 0.7rem;

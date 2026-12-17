@@ -363,7 +363,7 @@ export default function App() {
               onClick={() => requireSignedIn(() => setShowServiceModal(true))}
             >
               <Server size={16} />
-              Setup Project
+              Register Service
             </button>
             <button
               type="button"
@@ -373,7 +373,7 @@ export default function App() {
               title={services.length === 0 ? 'Register a service first' : 'Report a new incident'}
             >
               <Plus size={16} />
-              Report Incident
+              New Incident
             </button>
           </div>
         </div>
