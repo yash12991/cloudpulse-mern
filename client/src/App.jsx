@@ -45,6 +45,7 @@ export default function App() {
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -289,6 +290,16 @@ export default function App() {
     { key: 'Resolved', label: 'Resolved', count: stats.resolved },
   ];
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadDashboard();
+      showToast('Dashboard refreshed.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (authChecking) {
     return <div className="auth-gate"><div className="auth-gate-card">Checking your session…</div></div>;
   }
@@ -353,11 +364,21 @@ export default function App() {
             <button
               type="button"
               className="btn-secondary"
+              onClick={handleRefresh}
+              disabled={refreshing || loading}
+              title="Refresh incidents and service health"
+            >
+              <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
               onClick={() => requireSignedIn(handleRunHealthChecks)}
               disabled={checkingHealth || services.length === 0}
               title="Ping all services with a Health Check URL"
             >
-              <RefreshCw size={15} />
+              <Activity size={15} />
               {checkingHealth ? 'Checking…' : 'Health Check'}
             </button>
             <button
