@@ -254,7 +254,7 @@ During development, the **Code0 VS Code Extension (`frigga.code0`)** was used ac
 
 4. **Task 4 — Automated API & Database Integration Tests (`server/tests/api.test.js`)**
    - **How Code0 helped:** Generated an isolated integration test suite using `node:test`, `supertest`, and `mongodb-memory-server` covering health checks, duplicate service rejection, P1-to-Outage health sync, incident resolution restoring `Operational` status, and `400` validation/ObjectId errors.
-   - **What I independently verified:** Executed `npm test` locally and confirmed all **6/6 tests pass** against an in-memory MongoDB instance with clean collection isolation (`beforeEach`).
+   - **What I independently verified:** Executed `npm test` locally and confirmed the initial **6/6 tests pass** (subsequently expanded to **28/28 integration & security tests**) against an in-memory MongoDB instance with clean collection isolation (`beforeEach`).
    - **Final outcome:** Verified backend API and database behavior end-to-end.
 
 ---
