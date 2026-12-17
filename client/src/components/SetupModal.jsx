@@ -14,9 +14,10 @@ export default function SetupModal({ service, onClose }) {
 
   const envSnippet = `CLOUDPULSE_URI=${connectionUri}`;
 
-  const agentPrompt = `Add CloudPulse error monitoring to this project using CLOUDPULSE_URI from .env:
+  const agentPrompt = `Add CloudPulse monitoring to this project using CLOUDPULSE_URI from .env:
 
-1. Add a GET /api/health endpoint returning HTTP 200 { "status": "ok" }.
+1. Add a GET /api/health endpoint returning HTTP 200 JSON with service details, e.g.:
+   { "status": "ok", "service": "${slug}", "uptime": process.uptime(), "timestamp": new Date().toISOString() }
 2. In the global error handler (5xx / unhandled errors), parse process.env.CLOUDPULSE_URI (username = service slug, password = apiKey) and send a POST request to its origin + pathname with header "Authorization: Basic <base64(username:password)>" and JSON body: { "title": "<error summary>", "description": "<error message>", "severity": "P1-Critical" }.`;
 
   const copyText = async (label, value) => {
