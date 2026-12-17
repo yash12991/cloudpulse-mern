@@ -408,7 +408,8 @@ export default function App() {
                         <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
                         <button
                           type="button"
-                          className="icon-btn"
+                          className="btn-ghost"
+                          style={{ padding: '4px 8px', fontSize: '0.72rem' }}
                           onClick={(e) => {
                             e.stopPropagation();
                             setSetupService(svc);
@@ -416,7 +417,8 @@ export default function App() {
                           title="Setup Project (.env, API Key & AI Prompt)"
                           aria-label={`Setup ${svc.name}`}
                         >
-                          <Key size={13} />
+                          <Key size={12} />
+                          Setup
                         </button>
                         {svc.activeIncidentCount === 0 && (
                           <button
