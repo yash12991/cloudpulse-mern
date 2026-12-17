@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Flame,
+  Key,
   LogIn,
   LogOut,
   Plus,
@@ -17,6 +18,7 @@ import { api } from './api/client';
 import IncidentModal from './components/IncidentModal';
 import ServiceModal from './components/ServiceModal';
 import AuthModal from './components/AuthModal';
+import SetupModal from './components/SetupModal';
 import IncidentCard from './components/IncidentCard';
 
 const DEFAULT_FILTERS = {
@@ -48,6 +50,7 @@ export default function App() {
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [setupService, setSetupService] = useState(null);
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('cloudpulse_user');
@@ -411,6 +414,18 @@ export default function App() {
                     </div>
                     <div className="service-right">
                       <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSetupService(svc);
+                        }}
+                        title="Setup Project (.env, API Key & AI Prompt)"
+                        aria-label={`Setup ${svc.name}`}
+                      >
+                        <Key size={13} />
+                      </button>
                       {svc.activeIncidentCount === 0 && (
                         <button
                           type="button"
@@ -580,6 +595,10 @@ export default function App() {
           onClose={() => setShowAuthModal(false)}
           onSuccess={handleAuthSuccess}
         />
+      )}
+
+      {setupService && (
+        <SetupModal service={setupService} onClose={() => setSetupService(null)} />
       )}
     </div>
   );

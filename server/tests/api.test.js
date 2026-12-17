@@ -398,8 +398,9 @@ describe('API', () => {
     }
   });
 
-  it('accepts external repo alerts via POST /api/webhooks/alert', async () => {
-    await Service.create({ name: 'ExTrackify (Prod)', ownerTeam: 'Yash' });
+  it('accepts external repo alerts via POST /api/webhooks/alert using x-api-key or x-webhook-secret', async () => {
+    const svc = await Service.create({ name: 'ExTrackify (Prod)', ownerTeam: 'Yash' });
+    assert.ok(svc.apiKey.startsWith('cp_live_'));
 
     await request(app)
       .post('/api/webhooks/alert')
@@ -408,9 +409,8 @@ describe('API', () => {
 
     const res = await request(app)
       .post('/api/webhooks/alert')
-      .set('x-webhook-secret', 'cloudpulse-webhook-secret')
+      .set('x-api-key', svc.apiKey)
       .send({
-        serviceName: 'ExTrackify (Prod)',
         title: 'Unhandled 500 on /api/expenses',
         description: 'MongoDB timeout in production',
         severity: 'P1-Critical',
@@ -418,7 +418,7 @@ describe('API', () => {
       .expect(201);
 
     assert.equal(res.body.severity, 'P1-Critical');
-    assert.equal((await Service.findOne({ name: 'ExTrackify (Prod)' })).status, 'Outage');
+    assert.equal((await Service.findById(svc._id)).status, 'Outage');
   });
 
   it('suggests runbook checklist steps via POST /api/incidents/suggest-runbook', async () => {

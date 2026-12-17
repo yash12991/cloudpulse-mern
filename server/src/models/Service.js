@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 
 const serviceSchema = new mongoose.Schema(
@@ -15,6 +16,11 @@ const serviceSchema = new mongoose.Schema(
       default: 'Operational',
     },
     healthUrl: { type: String, trim: true, default: '' },
+    apiKey: {
+      type: String,
+      unique: true,
+      default: () => `cp_live_${crypto.randomBytes(12).toString('hex')}`,
+    },
     lastCheckedAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },
   },
