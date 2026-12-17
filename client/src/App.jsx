@@ -37,8 +37,14 @@ export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2600);
+  };
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -65,13 +71,18 @@ export default function App() {
   const handleCreateService = async (payload) => {
     await api.createService(payload);
     await loadDashboard();
+    showToast(`Service "${payload.name}" registered`);
   };
 
-  const handleDeleteService = async (id) => {
+  const handleDeleteService = async (id, name) => {
     try {
       setError('');
       await api.deleteService(id);
+      if (filters.service === id) {
+        setFilters((f) => ({ ...f, service: 'All' }));
+      }
       await loadDashboard();
+      showToast(`Service "${name}" removed`);
     } catch (err) {
       setError(err.message);
     }
@@ -80,6 +91,7 @@ export default function App() {
   const handleCreateIncident = async (payload) => {
     await api.createIncident(payload);
     await loadDashboard();
+    showToast('Incident reported & service health synced');
   };
 
   const handleUpdateIncident = async (id, payload) => {
@@ -87,6 +99,11 @@ export default function App() {
       setError('');
       await api.updateIncident(id, payload);
       await loadDashboard();
+      showToast(
+        payload.status === 'Resolved'
+          ? 'Incident resolved & service health updated'
+          : 'Incident updated'
+      );
     } catch (err) {
       setError(err.message);
     }
@@ -97,6 +114,7 @@ export default function App() {
       setError('');
       await api.deleteIncident(id);
       await loadDashboard();
+      showToast('Incident deleted & service health synced');
     } catch (err) {
       setError(err.message);
     }
@@ -111,11 +129,23 @@ export default function App() {
       ? 'Partial Degradation'
       : 'All Systems Operational';
 
+  const operationalCount = services.filter((s) => s.status === 'Operational').length;
+  const degradedCount = services.filter((s) => s.status === 'Degraded').length;
+  const outageCount = services.filter((s) => s.status === 'Outage').length;
+  const healthPct = services.length > 0 ? Math.round((operationalCount / services.length) * 100) : 100;
+
   const hasActiveFilters =
     filters.status !== 'All' ||
     filters.severity !== 'All' ||
     filters.service !== 'All' ||
     filters.search.trim() !== '';
+
+  const statusTabs = [
+    { key: 'All', label: 'All', count: stats.total },
+    { key: 'Open', label: 'Open', count: stats.open },
+    { key: 'Investigating', label: 'Investigating', count: stats.investigating },
+    { key: 'Resolved', label: 'Resolved', count: stats.resolved },
+  ];
 
   return (
     <div className="app-shell">
@@ -203,45 +233,91 @@ export default function App() {
         <aside className="services-panel">
           <div className="panel-header">
             <h2>Service Health</h2>
-            <span className="count-pill">{services.length}</span>
+            <span className="count-pill">{healthPct}% Healthy</span>
           </div>
+
+          {services.length > 0 && (
+            <div className="fleet-bar" title={`${operationalCount} Operational, ${degradedCount} Degraded, ${outageCount} Outage`}>
+              {operationalCount > 0 && (
+                <div className="fleet-seg operational" style={{ flex: operationalCount }} />
+              )}
+              {degradedCount > 0 && (
+                <div className="fleet-seg degraded" style={{ flex: degradedCount }} />
+              )}
+              {outageCount > 0 && (
+                <div className="fleet-seg outage" style={{ flex: outageCount }} />
+              )}
+            </div>
+          )}
 
           {services.length === 0 ? (
             <p className="empty-state">No services registered yet. Add your first service to start tracking.</p>
           ) : (
             <ul className="service-list">
-              {services.map((svc) => (
-                <li key={svc._id} className="service-item">
-                  <div className="service-info">
-                    <div className="service-name-row">
-                      <span className={`health-dot ${svc.status.toLowerCase()}`} />
-                      <strong>{svc.name}</strong>
+              {services.map((svc) => {
+                const isSelected = filters.service === svc._id;
+                return (
+                  <li
+                    key={svc._id}
+                    className={`service-item clickable ${isSelected ? 'selected' : ''}`}
+                    onClick={() =>
+                      setFilters((f) => ({
+                        ...f,
+                        service: f.service === svc._id ? 'All' : svc._id,
+                      }))
+                    }
+                    title="Click to filter incidents by this service"
+                  >
+                    <div className="service-info">
+                      <div className="service-name-row">
+                        <span className={`health-dot ${svc.status.toLowerCase()}`} />
+                        <strong>{svc.name}</strong>
+                      </div>
+                      <span className="service-sub">
+                        <span className="env-tag">{svc.environment}</span>
+                        <span>{svc.ownerTeam}</span>
+                      </span>
                     </div>
-                    <span className="service-sub">
-                      <span className="env-tag">{svc.environment}</span>
-                      <span>{svc.ownerTeam}</span>
-                    </span>
-                  </div>
-                  <div className="service-right">
-                    <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
-                    {svc.activeIncidentCount === 0 && (
-                      <button
-                        type="button"
-                        className="text-delete"
-                        onClick={() => handleDeleteService(svc._id)}
-                        title="Delete service"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                    <div className="service-right">
+                      <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
+                      {svc.activeIncidentCount === 0 && (
+                        <button
+                          type="button"
+                          className="text-delete"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteService(svc._id, svc.name);
+                          }}
+                          title="Delete service"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </aside>
 
         <section className="incidents-panel">
+          <div className="status-tabs" role="tablist" aria-label="Filter incidents by status">
+            {statusTabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={filters.status === tab.key}
+                className={`tab-btn ${filters.status === tab.key ? 'active' : ''}`}
+                onClick={() => setFilters((f) => ({ ...f, status: tab.key }))}
+              >
+                <span>{tab.label}</span>
+                <span className="tab-count">{tab.count}</span>
+              </button>
+            ))}
+          </div>
+
           <div className="filter-bar">
             <div className="search-box">
               <Search size={16} />
@@ -252,17 +328,6 @@ export default function App() {
                 onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
               />
             </div>
-
-            <select
-              aria-label="Filter by status"
-              value={filters.status}
-              onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
-            >
-              <option value="All">All Statuses</option>
-              <option value="Open">Open</option>
-              <option value="Investigating">Investigating</option>
-              <option value="Resolved">Resolved</option>
-            </select>
 
             <select
               aria-label="Filter by severity"
@@ -328,6 +393,13 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {toast && (
+        <div className="toast" role="status">
+          <CheckCircle2 size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
 
       <IncidentModal
         isOpen={showIncidentModal}
