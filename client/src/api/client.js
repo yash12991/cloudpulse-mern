@@ -42,6 +42,8 @@ export const api = {
   },
   createIncident: (payload) =>
     request('/incidents', { method: 'POST', body: JSON.stringify(payload) }),
+  suggestRunbook: (payload) =>
+    request('/incidents/suggest-runbook', { method: 'POST', body: JSON.stringify(payload) }),
   updateIncident: (id, payload) =>
     request(`/incidents/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   toggleRunbookStep: (incidentId, stepId, completed) =>

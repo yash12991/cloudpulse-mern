@@ -420,4 +420,20 @@ describe('API', () => {
     assert.equal(res.body.severity, 'P1-Critical');
     assert.equal((await Service.findOne({ name: 'ExTrackify (Prod)' })).status, 'Outage');
   });
+
+  it('suggests runbook checklist steps via POST /api/incidents/suggest-runbook', async () => {
+    const res = await request(app)
+      .post('/api/incidents/suggest-runbook')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({
+        title: 'MongoDB query latency spike',
+        description: 'Slow queries causing timeouts',
+        severity: 'P1-Critical',
+      })
+      .expect(200);
+
+    assert.ok(Array.isArray(res.body.steps));
+    assert.ok(res.body.steps.length >= 3);
+    assert.equal(res.body.source, 'playbook');
+  });
 });

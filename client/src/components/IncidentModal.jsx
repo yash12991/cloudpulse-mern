@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
+import { api } from '../api/client';
 
 const severities = ['P1-Critical', 'P2-High', 'P3-Medium', 'P4-Low'];
 
@@ -11,8 +13,34 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
   const [newStep, setNewStep] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuggesting, setIsSuggesting] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleSuggestSteps = async () => {
+    setError('');
+    if (!title.trim()) {
+      setError('Enter an incident title first to generate a runbook checklist.');
+      return;
+    }
+    setIsSuggesting(true);
+    try {
+      const { steps } = await api.suggestRunbook({
+        title: title.trim(),
+        description: description.trim(),
+        severity,
+      });
+      setRunbookSteps((prev) => {
+        const existing = new Set(prev.map((s) => s.step));
+        const added = steps.filter((s) => !existing.has(s)).map((step) => ({ step, completed: false }));
+        return [...prev, ...added];
+      });
+    } catch (err) {
+      setError(err.message || 'Unable to suggest runbook steps.');
+    } finally {
+      setIsSuggesting(false);
+    }
+  };
 
   const addStep = () => {
     const step = newStep.trim();
@@ -112,7 +140,19 @@ export default function IncidentModal({ isOpen, onClose, services, onCreate }) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="incident-runbook-step">Runbook steps</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label htmlFor="incident-runbook-step">Runbook steps</label>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={handleSuggestSteps}
+                disabled={isSuggesting || isSubmitting}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <Sparkles size={14} />
+                {isSuggesting ? 'Generating…' : 'AI Suggest Steps'}
+              </button>
+            </div>
             <div className="runbook-step-entry">
               <input
                 id="incident-runbook-step"

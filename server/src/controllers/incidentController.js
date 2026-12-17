@@ -1,6 +1,7 @@
 import Incident from '../models/Incident.js';
 import Service from '../models/Service.js';
 import { syncServiceHealth } from '../services/healthSyncService.js';
+import { suggestRunbookSteps } from '../services/runbookAiService.js';
 
 function isNonEmptyString(val) {
   return typeof val === 'string' && val.trim().length > 0;
@@ -195,6 +196,23 @@ export async function toggleRunbookStep(req, res, next) {
     await incident.save();
     const populated = await incident.populate('service', 'name environment ownerTeam status');
     return res.json(populated);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Suggest remediation runbook steps from incident title/description.
+ */
+export async function generateRunbookSuggestions(req, res, next) {
+  try {
+    const { title, description = '', severity = 'P3-Medium' } = req.body;
+    if (!isNonEmptyString(title)) {
+      return res.status(400).json({ message: 'title is required to suggest runbook steps.' });
+    }
+
+    const result = await suggestRunbookSteps({ title, description, severity });
+    return res.json(result);
   } catch (err) {
     return next(err);
   }
