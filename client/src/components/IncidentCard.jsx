@@ -1,0 +1,166 @@
+import { useState } from 'react';
+import { CheckSquare, Square, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+
+const STATUSES = ['Open', 'Investigating', 'Resolved'];
+
+export default function IncidentCard({ incident, onUpdate, onDelete }) {
+  const [expanded, setExpanded] = useState(incident.status !== 'Resolved');
+  const [rootCause, setRootCause] = useState(incident.rootCause || '');
+  const [resolutionNotes, setResolutionNotes] = useState(incident.resolutionNotes || '');
+  const [saving, setSaving] = useState(false);
+
+  const completedCount = incident.runbookSteps?.filter((s) => s.completed).length || 0;
+  const totalSteps = incident.runbookSteps?.length || 0;
+
+  const handleStatusChange = async (newStatus) => {
+    setSaving(true);
+    try {
+      await onUpdate(incident._id, { status: newStatus, rootCause, resolutionNotes });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleStep = async (index) => {
+    const updatedSteps = incident.runbookSteps.map((step, i) =>
+      i === index ? { step: step.step, completed: !step.completed } : step
+    );
+    setSaving(true);
+    try {
+      await onUpdate(incident._id, { runbookSteps: updatedSteps });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveNotes = async () => {
+    setSaving(true);
+    try {
+      await onUpdate(incident._id, { rootCause, resolutionNotes });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const severityClass = incident.severity.toLowerCase().split('-')[0];
+  const statusClass = incident.status.toLowerCase();
+
+  return (
+    <article className={`incident-card severity-border-${severityClass}`}>
+      <div className="incident-header">
+        <div className="incident-badges">
+          <span className={`badge badge-${severityClass}`}>{incident.severity}</span>
+          <span className={`badge status-${statusClass}`}>{incident.status}</span>
+          {incident.service && (
+            <span className="service-pill">
+              {incident.service.name} · {incident.service.environment}
+            </span>
+          )}
+        </div>
+
+        <div className="incident-controls">
+          <select
+            aria-label="Incident status"
+            value={incident.status}
+            disabled={saving}
+            onChange={(e) => handleStatusChange(e.target.value)}
+            className="status-select"
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-label={expanded ? 'Collapse details' : 'Expand details'}
+          >
+            {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn danger"
+            onClick={() => onDelete(incident._id)}
+            disabled={saving}
+            aria-label="Delete incident"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+
+      <h3 className="incident-title">{incident.title}</h3>
+      <p className="incident-desc">{incident.description}</p>
+
+      <div className="incident-meta">
+        <span>Opened {new Date(incident.createdAt).toLocaleString()}</span>
+        {totalSteps > 0 && (
+          <span>Runbook: {completedCount}/{totalSteps} steps completed</span>
+        )}
+        {incident.resolvedAt && (
+          <span>Resolved {new Date(incident.resolvedAt).toLocaleString()}</span>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="incident-details">
+          {totalSteps > 0 && (
+            <div className="runbook-box">
+              <h4>Runbook Checklist</h4>
+              <ul className="checklist">
+                {incident.runbookSteps.map((step, index) => (
+                  <li key={`${step.step}-${index}`}>
+                    <button
+                      type="button"
+                      className={`check-item ${step.completed ? 'completed' : ''}`}
+                      onClick={() => handleToggleStep(index)}
+                      disabled={saving}
+                    >
+                      {step.completed ? <CheckSquare size={16} /> : <Square size={16} />}
+                      <span>{step.step}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="notes-grid">
+            <div className="form-group">
+              <label>Root Cause</label>
+              <textarea
+                rows={2}
+                placeholder="Document root cause..."
+                value={rootCause}
+                onChange={(e) => setRootCause(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label>Resolution Notes</label>
+              <textarea
+                rows={2}
+                placeholder="Document fix or mitigation..."
+                value={resolutionNotes}
+                onChange={(e) => setResolutionNotes(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="notes-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleSaveNotes}
+              disabled={saving}
+            >
+              {saving ? 'Saving…' : 'Save Notes'}
+            </button>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}

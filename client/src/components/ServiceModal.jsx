@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+
+const environments = ['production', 'staging', 'development'];
+
+export default function ServiceModal({ isOpen, onClose, onCreate }) {
+  const [name, setName] = useState('');
+  const [environment, setEnvironment] = useState('production');
+  const [ownerTeam, setOwnerTeam] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName('');
+      setEnvironment('production');
+      setOwnerTeam('');
+      setError('');
+      setIsSubmitting(false);
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!name.trim() || !ownerTeam.trim()) {
+      setError('Service name and owner team are required.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onCreate({
+        name: name.trim(),
+        environment,
+        ownerTeam: ownerTeam.trim(),
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Unable to register service.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      }}
+    >
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
+        <h2 id="service-modal-title">Register service</h2>
+        {error && <div className="error-banner" role="alert">{error}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="service-name">Service name</label>
+            <input
+              id="service-name"
+              type="text"
+              maxLength={60}
+              placeholder="e.g. auth-gateway"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="service-env">Environment</label>
+            <select
+              id="service-env"
+              value={environment}
+              onChange={(e) => setEnvironment(e.target.value)}
+            >
+              {environments.map((env) => (
+                <option key={env} value={env}>{env}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="service-owner">Owner team</label>
+            <input
+              id="service-owner"
+              type="text"
+              placeholder="e.g. Platform Security"
+              value={ownerTeam}
+              onChange={(e) => setOwnerTeam(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="modal-actions">
+            <button className="btn-secondary" type="button" onClick={onClose} disabled={isSubmitting}>
+              Cancel
+            </button>
+            <button className="btn-primary" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Saving…' : 'Register service'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

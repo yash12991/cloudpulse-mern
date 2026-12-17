@@ -1,0 +1,21 @@
+import mongoose from 'mongoose';
+
+const serviceSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, unique: true, trim: true, maxlength: 60 },
+    environment: {
+      type: String,
+      enum: ['production', 'staging', 'development'],
+      default: 'production',
+    },
+    ownerTeam: { type: String, required: true, trim: true },
+    status: {
+      type: String,
+      enum: ['Operational', 'Degraded', 'Outage'],
+      default: 'Operational',
+    },
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('Service', serviceSchema);
