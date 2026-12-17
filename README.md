@@ -46,6 +46,44 @@ CloudPulse solves this by providing:
 
 ## Application Architecture
 
+### System Architecture & Data Flow
+
+```mermaid
+flowchart LR
+  subgraph Client["Frontend (React 19 + Vite • Vercel)"]
+    UI["Dashboard, Queues & Runbooks"]
+    Help["Help & Onboarding Modal"]
+  end
+
+  subgraph API["Backend API (Express.js • Render)"]
+    Auth["JWT Auth, RBAC & Rate Limiter"]
+    Ctrl["Service & Incident Controllers"]
+    WH["Webhook Receiver (API Key / Basic / Raw HMAC)"]
+    HC["Health Check Engine (SSRF IP Pinning + 2-Fail Threshold)"]
+    Sync["Health Sync Service (Operational / Degraded / Outage)"]
+    AI["Runbook AI + Playbook Fallback"]
+  end
+
+  subgraph Data["Persistence & External Apps"]
+    DB[("MongoDB Atlas\n(Users, Services, Incidents)")]
+    Ext["Connected Apps (e.g. WellNest)\nCLOUDPULSE_URI / 4xx-5xx Monitor"]
+  end
+
+  UI -->|"Bearer JWT + REST"| Auth
+  Auth --> Ctrl
+  Ctrl --> Sync
+  Ctrl --> AI
+  HC -->|"Pinned HTTP/HTTPS Check (60s)"| Ext
+  HC --> Sync
+  Ext -->|"POST /api/webhooks/connect & /alert"| WH
+  WH --> Sync
+  Ctrl <--> DB
+  WH <--> DB
+  Sync <--> DB
+```
+
+### Repository Structure
+
 ```text
 cloudpulse-mern/
 ├── client/                     # React + Vite frontend
