@@ -2,6 +2,9 @@
 
 CloudPulse is a full-stack **MERN** (MongoDB, Express.js, React.js, Node.js) application built for engineering and DevOps teams to track service health, triage production incidents, execute remediation runbook checklists, and document post-incident root causes.
 
+> **Live App:** [https://cloudpulse-mern.vercel.app](https://cloudpulse-mern.vercel.app)  
+> **Demo Account:** `demo@cloudpulse.dev` / `password123` (or click **Demo Sign In** → **Demo Login**)
+
 ---
 
 ## Problem Statement
@@ -161,7 +164,7 @@ npm run dev
 ```
 
 ### Run automated tests
-The backend test suite (24 integration & security tests) uses `mongodb-memory-server` with mocked external network calls so it runs cleanly without a live MongoDB instance or internet access:
+The backend test suite (28 integration & security tests) uses `mongodb-memory-server` with mocked external network calls so it runs cleanly without a live MongoDB instance or internet access:
 ```bash
 cd server
 npm test
@@ -181,7 +184,14 @@ npm test
 
 ## Screenshots & Demonstration
 
-> *Add screenshots of the CloudPulse dashboard, incident creation modal, and runbook checklist here before final submission (or link a short screen-recording demo).*
+### Landing Page
+![CloudPulse Landing Page](docs/screenshots/homepage.png)
+
+### Live Ops Dashboard (Queues, Runbook Checklists & Service Registry)
+![CloudPulse Live Ops Dashboard](docs/screenshots/dashboard.png)
+
+### In-App Help & Onboarding Guide
+![CloudPulse Help Guide](docs/screenshots/help-guide.png)
 
 ---
 
@@ -213,6 +223,6 @@ During development, the **Code0 VS Code Extension (`frigga.code0`)** was used ac
 
 ## Known Limitations
 
-- **No user authentication:** Designed as a single-team operations workspace; adding JWT/RBAC authentication would be the next step for multi-team production use.
-- **Polling vs. WebSockets:** The dashboard refreshes data on user actions and filter changes rather than pushing real-time updates via WebSockets/SSE.
-- **Single-service linkage per incident:** Each incident maps to one primary service rather than multiple affected services.
+- **Polling vs. WebSockets:** The dashboard refreshes data on user actions, filter changes, the **Refresh** button, and 60s health-check intervals rather than pushing real-time updates via WebSockets/SSE.
+- **Single-service linkage per incident:** Each incident maps to one primary service (with optional sub-service health pills) rather than multiple independent services.
+- **Single-instance scheduler:** Background health polling runs via `setInterval` in `server.js`; multi-instance deployments should trigger `POST /api/services/health-check` from an external cron.
