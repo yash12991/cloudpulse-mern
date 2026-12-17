@@ -13,37 +13,38 @@ async function seed() {
 
   const services = await Service.insertMany([
     {
-      name: 'cloudpulse-api',
+      name: 'ExTrackify (Prod)',
       environment: 'production',
-      ownerTeam: 'Platform Core',
-      healthUrl: 'http://localhost:5001/api/health',
+      ownerTeam: 'Yash Sonawane',
+      healthUrl: 'https://ex-trackify.vercel.app',
     },
     {
-      name: 'github-cloudpulse-repo',
+      name: 'WellnestProject (Prod)',
       environment: 'production',
-      ownerTeam: 'DevOps',
-      healthUrl: 'https://github.com/yash12991/cloudpulse-mern',
+      ownerTeam: 'Yash Sonawane',
+      healthUrl: 'https://wellnest-project.vercel.app',
     },
     {
-      name: 'github-ysui-repo',
-      environment: 'staging',
-      ownerTeam: 'Frontend UI',
-      healthUrl: 'https://github.com/yash12991/YSUI',
+      name: 'yash-portfolio',
+      environment: 'production',
+      ownerTeam: 'Yash Sonawane',
+      healthUrl: 'https://yashsonawane.is-a.dev',
     },
     {
-      name: 'billing-worker',
+      name: 'SavitaHospital-Prod',
       environment: 'production',
-      ownerTeam: 'Payments Core',
+      ownerTeam: 'Yash Sonawane',
+      healthUrl: 'https://savita-hospital-prod.vercel.app',
     },
   ]);
 
-  const [apiSvc, , ysuiSvc, billing] = services;
+  const [extrackify, wellnest, portfolio] = services;
 
   await Incident.insertMany([
     {
       title: 'JWT token verification latency spike on /oauth/token',
       description: 'P99 latency crossed 2.8s following Redis cluster failover.',
-      service: apiSvc._id,
+      service: extrackify._id,
       severity: 'P1-Critical',
       status: 'Investigating',
       runbookSteps: [
@@ -56,25 +57,25 @@ async function seed() {
     {
       title: 'Webhook retry queue backing up on Stripe events',
       description: 'Dead-letter queue grew by 420 events over 15 minutes.',
-      service: billing._id,
+      service: wellnest._id,
       severity: 'P2-High',
       status: 'Open',
       runbookSteps: [
         { step: 'Check Stripe webhook delivery dashboard for 5xx responses', completed: false },
-        { step: 'Scale billing-worker replicas from 2 to 4', completed: false },
+        { step: 'Scale worker replicas from 2 to 4', completed: false },
       ],
     },
     {
-      title: 'TLS certificate renewal warning on staging ingress',
+      title: 'TLS certificate renewal warning on custom domain',
       description: 'Cert-manager logged rate-limit warning; auto-resolved after backoff.',
-      service: ysuiSvc._id,
+      service: portfolio._id,
       severity: 'P3-Medium',
       status: 'Resolved',
       runbookSteps: [
         { step: 'Verify ACME challenge DNS TXT propagation', completed: true },
         { step: 'Confirm new certificate expiration date', completed: true },
       ],
-      rootCause: 'Temporary Let’s Encrypt staging rate limit.',
+      rootCause: 'Temporary Let’s Encrypt rate limit.',
       resolutionNotes: 'Cert-manager backoff succeeded; cert valid for 90 days.',
       resolvedAt: new Date(Date.now() - 3600 * 1000 * 5),
     },
