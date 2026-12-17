@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckSquare, Square, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, CheckSquare, Square, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 
 const STATUSES = ['Open', 'Investigating', 'Resolved'];
 
@@ -61,6 +61,18 @@ export default function IncidentCard({ incident, onUpdate, onToggleStep, onDelet
         </div>
 
         <div className="incident-controls">
+          {incident.status !== 'Resolved' && (
+            <button
+              type="button"
+              className="btn-resolve"
+              disabled={saving}
+              onClick={() => handleStatusChange('Resolved')}
+              title="Resolve incident"
+            >
+              <Check size={13} />
+              Resolve
+            </button>
+          )}
           <select
             aria-label="Incident status"
             value={incident.status}

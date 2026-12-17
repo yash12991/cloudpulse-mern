@@ -1070,3 +1070,54 @@ textarea:focus {
   color: #f87171;
   border-color: rgba(239, 68, 68, 0.35);
 }
+
+/* Live monitoring pulse, 1-click resolve, and crisp scrollbar */
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 currentColor; opacity: 0.9; }
+  70% { box-shadow: 0 0 0 6px transparent; opacity: 0.4; }
+  100% { box-shadow: 0 0 0 0 transparent; opacity: 0.9; }
+}
+
+.system-banner.outage .pulse-dot,
+.system-banner.degraded .pulse-dot,
+.health-dot.outage {
+  animation: pulseRing 2s infinite;
+}
+
+.btn-resolve {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #34d399;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-resolve:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
