@@ -13,5 +13,13 @@ export async function syncServiceHealth(serviceId) {
       ? 'Degraded'
       : 'Operational';
 
-  return Service.findByIdAndUpdate(serviceId, { status }, { new: true });
+  const update = { status };
+  if (status === 'Operational') {
+    const svc = await Service.findById(serviceId).select('subServices').lean();
+    if (svc?.subServices?.some((s) => !['ok', 'up', 'operational'].includes(s.status.toLowerCase()))) {
+      update.subServices = svc.subServices.map((s) => ({ name: s.name, status: 'ok' }));
+    }
+  }
+
+  return Service.findByIdAndUpdate(serviceId, update, { new: true });
 }

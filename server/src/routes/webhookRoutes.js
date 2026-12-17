@@ -151,7 +151,7 @@ router.post('/connect', async (req, res, next) => {
  */
 router.post('/alert', async (req, res, next) => {
   try {
-    const { serviceName, title, description, severity = 'P2-High' } = req.body;
+    const { serviceName, title, description, severity = 'P2-High', subService } = req.body;
     if (typeof title !== 'string' || !title.trim() || typeof description !== 'string' || !description.trim()) {
       return res.status(400).json({ message: 'title and description are required non-empty strings.' });
     }
@@ -174,7 +174,26 @@ router.post('/alert', async (req, res, next) => {
       runbookSteps: [{ step: `Inspect ${service.name} logs from webhook alert` }],
     });
 
-    await Service.findByIdAndUpdate(service._id, { lastWebhookAt: new Date() });
+    const serviceUpdates = { lastWebhookAt: new Date() };
+    if (Array.isArray(service.subServices) && service.subServices.length > 0) {
+      const targetSub = typeof subService === 'string' && subService.trim()
+        ? subService.trim().toLowerCase()
+        : null;
+      const lowerTitle = title.toLowerCase();
+      const subStatus = severity === 'P1-Critical' ? 'down' : 'degraded';
+      let changed = false;
+      const updatedSubs = service.subServices.map((s) => {
+        const nameLower = s.name.toLowerCase();
+        if ((targetSub && nameLower === targetSub) || (!targetSub && lowerTitle.includes(nameLower))) {
+          changed = true;
+          return { name: s.name, status: subStatus };
+        }
+        return s;
+      });
+      if (changed) serviceUpdates.subServices = updatedSubs;
+    }
+
+    await Service.findByIdAndUpdate(service._id, serviceUpdates);
     await syncServiceHealth(service._id);
     return res.status(201).json(incident);
   } catch (err) {
