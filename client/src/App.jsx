@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Plus, Server, Search } from 'lucide-react';
+import {
+  Activity,
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  Flame,
+  Plus,
+  Search,
+  Server,
+  ShieldCheck,
+} from 'lucide-react';
 import { api } from './api/client';
 import IncidentModal from './components/IncidentModal';
 import ServiceModal from './components/ServiceModal';
 import IncidentCard from './components/IncidentCard';
+
+const DEFAULT_FILTERS = {
+  status: 'All',
+  severity: 'All',
+  service: 'All',
+  search: '',
+};
 
 export default function App() {
   const [services, setServices] = useState([]);
@@ -17,13 +34,7 @@ export default function App() {
     degradedServices: 0,
   });
 
-  const [filters, setFilters] = useState({
-    status: 'All',
-    severity: 'All',
-    service: 'All',
-    search: '',
-  });
-
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showIncidentModal, setShowIncidentModal] = useState(false);
@@ -91,59 +102,98 @@ export default function App() {
     }
   };
 
+  const hasOutage = services.some((s) => s.status === 'Outage');
+  const hasDegraded = services.some((s) => s.status === 'Degraded');
+  const systemState = hasOutage ? 'outage' : hasDegraded ? 'degraded' : 'operational';
+  const systemLabel = hasOutage
+    ? 'Critical Outage Active'
+    : hasDegraded
+      ? 'Partial Degradation'
+      : 'All Systems Operational';
+
+  const hasActiveFilters =
+    filters.status !== 'All' ||
+    filters.severity !== 'All' ||
+    filters.service !== 'All' ||
+    filters.search.trim() !== '';
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <Activity size={24} className="brand-icon" />
+          <div className="brand-logo">
+            <Activity size={22} />
+          </div>
           <div>
             <h1>CloudPulse</h1>
             <p>Incident &amp; Runbook Tracker</p>
           </div>
         </div>
 
-        <div className="topbar-actions">
-          <button type="button" className="btn-secondary" onClick={() => setShowServiceModal(true)}>
-            <Server size={16} />
-            Register Service
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setShowIncidentModal(true)}
-            disabled={services.length === 0}
-            title={services.length === 0 ? 'Register a service first' : 'Report a new incident'}
-          >
-            <Plus size={16} />
-            Report Incident
-          </button>
+        <div className="topbar-right">
+          <div className={`system-banner ${systemState}`}>
+            <span className="pulse-dot" />
+            {systemLabel}
+          </div>
+
+          <div className="topbar-actions">
+            <button type="button" className="btn-secondary" onClick={() => setShowServiceModal(true)}>
+              <Server size={16} />
+              Register Service
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setShowIncidentModal(true)}
+              disabled={services.length === 0}
+              title={services.length === 0 ? 'Register a service first' : 'Report a new incident'}
+            >
+              <Plus size={16} />
+              Report Incident
+            </button>
+          </div>
         </div>
       </header>
 
       {error && (
-        <div className="error-banner global-error" role="alert">
+        <div className="error-banner" role="alert">
           {error}
         </div>
       )}
 
       <section className="stats-grid" aria-label="Operational summary">
         <div className="stat-card">
-          <span className="stat-label">Active Incidents</span>
+          <div className="stat-top">
+            <span className="stat-label">Active Incidents</span>
+            <Flame size={16} className="stat-icon" />
+          </div>
           <strong className="stat-value">{stats.open + stats.investigating}</strong>
           <span className="stat-sub">{stats.open} Open · {stats.investigating} Investigating</span>
         </div>
+
         <div className="stat-card alert">
-          <span className="stat-label">Active P1-Critical</span>
+          <div className="stat-top">
+            <span className="stat-label">Active P1-Critical</span>
+            <AlertOctagon size={16} className="stat-icon" />
+          </div>
           <strong className="stat-value">{stats.p1Active}</strong>
           <span className="stat-sub">Immediate response required</span>
         </div>
+
         <div className="stat-card">
-          <span className="stat-label">Degraded / Outage Services</span>
+          <div className="stat-top">
+            <span className="stat-label">Degraded / Outage</span>
+            <Server size={16} className="stat-icon" />
+          </div>
           <strong className="stat-value">{stats.degradedServices}</strong>
-          <span className="stat-sub">Out of {services.length} monitored</span>
+          <span className="stat-sub">Out of {services.length} monitored services</span>
         </div>
+
         <div className="stat-card ok">
-          <span className="stat-label">Resolved Incidents</span>
+          <div className="stat-top">
+            <span className="stat-label">Resolved Incidents</span>
+            <ShieldCheck size={16} className="stat-icon" />
+          </div>
           <strong className="stat-value">{stats.resolved}</strong>
           <span className="stat-sub">{stats.total} total logged</span>
         </div>
@@ -168,7 +218,8 @@ export default function App() {
                       <strong>{svc.name}</strong>
                     </div>
                     <span className="service-sub">
-                      {svc.environment} · {svc.ownerTeam}
+                      <span className="env-tag">{svc.environment}</span>
+                      <span>{svc.ownerTeam}</span>
                     </span>
                   </div>
                   <div className="service-right">
@@ -235,6 +286,16 @@ export default function App() {
                 <option key={s._id} value={s._id}>{s.name}</option>
               ))}
             </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setFilters(DEFAULT_FILTERS)}
+              >
+                Reset
+              </button>
+            )}
           </div>
 
           {loading ? (

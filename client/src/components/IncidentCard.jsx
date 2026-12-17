@@ -8,9 +8,11 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
   const [rootCause, setRootCause] = useState(incident.rootCause || '');
   const [resolutionNotes, setResolutionNotes] = useState(incident.resolutionNotes || '');
   const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   const completedCount = incident.runbookSteps?.filter((s) => s.completed).length || 0;
   const totalSteps = incident.runbookSteps?.length || 0;
+  const progressPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
   const handleStatusChange = async (newStatus) => {
     setSaving(true);
@@ -35,8 +37,11 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
 
   const handleSaveNotes = async () => {
     setSaving(true);
+    setSavedNotice(false);
     try {
       await onUpdate(incident._id, { rootCause, resolutionNotes });
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2000);
     } finally {
       setSaving(false);
     }
@@ -98,7 +103,12 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
       <div className="incident-meta">
         <span>Opened {new Date(incident.createdAt).toLocaleString()}</span>
         {totalSteps > 0 && (
-          <span>Runbook: {completedCount}/{totalSteps} steps completed</span>
+          <span className="runbook-progress">
+            <span>Runbook: {completedCount}/{totalSteps}</span>
+            <span className="progress-track">
+              <span className="progress-fill" style={{ width: `${progressPct}%` }} />
+            </span>
+          </span>
         )}
         {incident.resolvedAt && (
           <span>Resolved {new Date(incident.resolvedAt).toLocaleString()}</span>
@@ -150,6 +160,7 @@ export default function IncidentCard({ incident, onUpdate, onDelete }) {
           </div>
 
           <div className="notes-actions">
+            {savedNotice && <span className="saved-hint">Saved</span>}
             <button
               type="button"
               className="btn-secondary"
