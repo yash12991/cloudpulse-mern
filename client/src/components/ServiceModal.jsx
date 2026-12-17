@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 const environments = ['production', 'staging', 'development'];
 
-export default function ServiceModal({ isOpen, onClose, onCreate }) {
+export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithub }) {
+  const [repoUrl, setRepoUrl] = useState('');
   const [name, setName] = useState('');
   const [environment, setEnvironment] = useState('production');
   const [ownerTeam, setOwnerTeam] = useState('');
@@ -37,6 +38,23 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
     }
   };
 
+  const handleConnectGithub = async () => {
+    setError('');
+    if (!repoUrl.trim()) {
+      setError('Enter a GitHub repository URL or owner/repo.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onConnectGithub({ repoUrl: repoUrl.trim(), environment });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Unable to connect GitHub repository.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -47,6 +65,29 @@ export default function ServiceModal({ isOpen, onClose, onCreate }) {
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
         <h2 id="service-modal-title">Register service</h2>
         {error && <div className="error-banner" role="alert">{error}</div>}
+
+        <div className="form-group">
+          <label htmlFor="github-repo-url">Quick Connect Any GitHub Repo</label>
+          <div className="runbook-step-entry">
+            <input
+              id="github-repo-url"
+              type="text"
+              placeholder="https://github.com/owner/repo or owner/repo"
+              value={repoUrl}
+              onChange={(e) => setRepoUrl(e.target.value)}
+            />
+            <button
+              className="btn-primary"
+              type="button"
+              onClick={handleConnectGithub}
+              disabled={isSubmitting}
+            >
+              Connect Repo
+            </button>
+          </div>
+        </div>
+
+        <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '14px 0' }} />
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">

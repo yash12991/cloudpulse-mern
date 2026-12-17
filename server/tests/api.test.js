@@ -302,4 +302,27 @@ describe('API', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('connects any GitHub repo via POST /api/services/connect-github', async () => {
+    await request(app)
+      .post('/api/services/connect-github')
+      .send({ repoUrl: 'not-a-valid-repo' })
+      .expect(400);
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => ({ ok: true, status: 200 });
+      const res = await request(app)
+        .post('/api/services/connect-github')
+        .send({ repoUrl: 'https://github.com/yash12991/ExTrackify' })
+        .expect(201);
+
+      assert.equal(res.body.name, 'yash12991/ExTrackify');
+      assert.equal(res.body.ownerTeam, '@yash12991');
+      assert.equal(res.body.healthUrl, 'https://api.github.com/repos/yash12991/ExTrackify');
+      assert.equal(res.body.status, 'Operational');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

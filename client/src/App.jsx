@@ -106,6 +106,12 @@ export default function App() {
     showToast(`Service "${payload.name}" registered`);
   };
 
+  const handleConnectGithub = async (payload) => {
+    const svc = await api.connectGithubRepo(payload);
+    await loadDashboard();
+    showToast(`Connected GitHub repo "${svc.name}"`);
+  };
+
   const handleDeleteService = async (id, name) => {
     try {
       setError('');
@@ -514,6 +520,7 @@ export default function App() {
           isOpen={showServiceModal}
           onClose={() => setShowServiceModal(false)}
           onCreate={handleCreateService}
+          onConnectGithub={handleConnectGithub}
         />
       )}
     </div>

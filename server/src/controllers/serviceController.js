@@ -1,6 +1,6 @@
 import Service from '../models/Service.js';
 import Incident from '../models/Incident.js';
-import { runAllHealthChecks } from '../services/healthCheckService.js';
+import { runAllHealthChecks, checkSingleService } from '../services/healthCheckService.js';
 
 /**
  * List all services along with their active incident counts.
@@ -75,6 +75,51 @@ export async function triggerHealthChecks(req, res, next) {
   try {
     const results = await runAllHealthChecks();
     return res.json({ checked: results.length, results });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+function parseGithubRepo(input) {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim().replace(/\.git$/, '').replace(/\/+$/, '');
+  const match = trimmed.match(/^(?:https?:\/\/github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+  if (!match) return null;
+  return { owner: match[1], repo: match[2] };
+}
+
+/**
+ * Connect any public GitHub repository as a monitored service and run an initial check.
+ */
+export async function connectGithubRepo(req, res, next) {
+  try {
+    const { repoUrl, environment = 'production' } = req.body;
+    const parsed = parseGithubRepo(repoUrl);
+    if (!parsed) {
+      return res.status(400).json({
+        message: 'Provide a valid GitHub repo URL or owner/repo (e.g. https://github.com/yash12991/ExTrackify).',
+      });
+    }
+
+    const apiUrl = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}`;
+    const ghRes = await fetch(apiUrl, {
+      headers: { 'User-Agent': 'CloudPulse-Monitor/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!ghRes.ok) {
+      return res.status(404).json({ message: `GitHub repository ${parsed.owner}/${parsed.repo} not found.` });
+    }
+
+    const service = await Service.create({
+      name: `${parsed.owner}/${parsed.repo}`,
+      environment,
+      ownerTeam: `@${parsed.owner}`,
+      healthUrl: apiUrl,
+    });
+
+    await checkSingleService(service);
+    const refreshed = await Service.findById(service._id).lean();
+    return res.status(201).json({ ...refreshed, activeIncidentCount: 0 });
   } catch (err) {
     return next(err);
   }

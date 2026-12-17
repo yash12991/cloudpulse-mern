@@ -17,6 +17,8 @@ export const api = {
   getServices: () => request('/services'),
   createService: (payload) =>
     request('/services', { method: 'POST', body: JSON.stringify(payload) }),
+  connectGithubRepo: (payload) =>
+    request('/services/connect-github', { method: 'POST', body: JSON.stringify(payload) }),
   runHealthChecks: () => request('/services/health-check', { method: 'POST' }),
   deleteService: (id) => request(`/services/${id}`, { method: 'DELETE' }),
 
