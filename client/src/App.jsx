@@ -399,45 +399,45 @@ export default function App() {
                     }
                     title="Click to filter incidents by this service"
                   >
-                    <div className="service-info">
+                    <div className="service-top-row">
                       <div className="service-name-row">
                         <span className={`health-dot ${svc.status.toLowerCase()}`} />
                         <strong>{svc.name}</strong>
                       </div>
-                      <span className="service-sub">
-                        <span className="env-tag">{svc.environment}</span>
-                        <span>{svc.ownerTeam}</span>
-                        {svc.lastResponseTimeMs != null && (
-                          <span>· {svc.lastResponseTimeMs}ms</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="service-right">
-                      <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSetupService(svc);
-                        }}
-                        title="Setup Project (.env, API Key & AI Prompt)"
-                        aria-label={`Setup ${svc.name}`}
-                      >
-                        <Key size={13} />
-                      </button>
-                      {svc.activeIncidentCount === 0 && (
+                      <div className="service-right">
+                        <span className={`health-badge ${svc.status.toLowerCase()}`}>{svc.status}</span>
                         <button
                           type="button"
-                          className="text-delete"
+                          className="icon-btn"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteService(svc._id, svc.name);
+                            setSetupService(svc);
                           }}
-                          title="Delete service"
+                          title="Setup Project (.env, API Key & AI Prompt)"
+                          aria-label={`Setup ${svc.name}`}
                         >
-                          ×
+                          <Key size={13} />
                         </button>
+                        {svc.activeIncidentCount === 0 && (
+                          <button
+                            type="button"
+                            className="text-delete"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteService(svc._id, svc.name);
+                            }}
+                            title="Delete service"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="service-sub">
+                      <span className="env-tag">{svc.environment}</span>
+                      <span>{svc.ownerTeam}</span>
+                      {svc.lastResponseTimeMs != null && (
+                        <span className="latency-pill">{svc.lastResponseTimeMs}ms</span>
                       )}
                     </div>
                   </li>
