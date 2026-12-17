@@ -235,7 +235,7 @@ npm test
 
 ## AI Development Experience (Code0)
 
-During development, the **Code0 VS Code Extension (`frigga.code0`)** was used across four core engineering tasks:
+During development, the **Code0 VS Code Extension (`frigga.code0`)** was used across five core engineering tasks:
 
 1. **Task 1 — Mongoose Data Modeling (`Service.js` & `Incident.js`)**
    - **How Code0 helped:** Generated the initial Mongoose schemas with field validations, enums (`environment`, `severity`, `status`), `timestamps: true`, and the embedded `runbookStepSchema`.
@@ -256,6 +256,11 @@ During development, the **Code0 VS Code Extension (`frigga.code0`)** was used ac
    - **How Code0 helped:** Generated an isolated integration test suite using `node:test`, `supertest`, and `mongodb-memory-server` covering health checks, duplicate service rejection, P1-to-Outage health sync, incident resolution restoring `Operational` status, and `400` validation/ObjectId errors.
    - **What I independently verified:** Executed `npm test` locally and confirmed the initial **6/6 tests pass** (subsequently expanded to **28/28 integration & security tests**) against an in-memory MongoDB instance with clean collection isolation (`beforeEach`).
    - **Final outcome:** Verified backend API and database behavior end-to-end.
+
+5. **Task 5 — SSRF Protection, HMAC Webhook Security & Automated Health Pinger (`ssrfGuard.js`, `webhookRoutes.js`, `healthCheckService.js`)**
+   - **How Code0 helped:** Assisted in implementing DNS-pinned SSRF protection (`safeFetch`), raw-body HMAC-SHA256 webhook signature verification with a 5-minute replay cache, active alert deduplication, and the 2-consecutive-failure threshold (`consecutiveFailures`) with `isAutoMonitor: true` flag tracking.
+   - **What I independently verified:** Audited edge cases including NoSQL operator injection (`serviceName: { $ne: null }` and `?status[$ne]=...`), cross-user `x-webhook-secret` scoping collisions, DNS rebinding via socket-level IP pinning, and verified all 28 tests pass after hardening.
+   - **Final outcome:** Production-hardened monitoring and webhook ingestion tested live against an external MERN deployment (WellNest).
 
 ---
 
