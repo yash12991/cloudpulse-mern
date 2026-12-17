@@ -7,11 +7,23 @@ const router = Router();
 
 /**
  * Receive automated alerts from external repositories or monitoring tools.
- * Supports either per-service `x-api-key` or shared `x-webhook-secret`.
+ * Supports:
+ * - HTTP Basic Auth (`Authorization: Basic base64(service:apiKey)`) via CloudPulse Connection URI
+ * - Per-service `x-api-key` header
+ * - Shared `x-webhook-secret` header
  */
 router.post('/alert', async (req, res, next) => {
   try {
-    const apiKey = req.headers['x-api-key'];
+    let apiKey = req.headers['x-api-key'];
+    const authHeader = req.headers.authorization || '';
+    if (!apiKey && authHeader.startsWith('Basic ')) {
+      const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
+      const colonIdx = decoded.indexOf(':');
+      if (colonIdx !== -1) {
+        apiKey = decoded.slice(colonIdx + 1);
+      }
+    }
+
     const webhookSecret = req.headers['x-webhook-secret'];
     const expectedSecret = process.env.WEBHOOK_SECRET || 'cloudpulse-webhook-secret';
 

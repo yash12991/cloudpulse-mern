@@ -419,6 +419,17 @@ describe('API', () => {
 
     assert.equal(res.body.severity, 'P1-Critical');
     assert.equal((await Service.findById(svc._id)).status, 'Outage');
+
+    const basicToken = Buffer.from(`extrackify-prod:${svc.apiKey}`).toString('base64');
+    await request(app)
+      .post('/api/webhooks/alert')
+      .set('Authorization', `Basic ${basicToken}`)
+      .send({
+        title: 'Basic Auth Connection URI alert',
+        description: 'Triggered via CLOUDPULSE_URI credentials',
+        severity: 'P2-High',
+      })
+      .expect(201);
   });
 
   it('suggests runbook checklist steps via POST /api/incidents/suggest-runbook', async () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Key, Terminal } from 'lucide-react';
+import { Check, Copy, Key, Link2, Terminal } from 'lucide-react';
 
 export default function SetupModal({ service, onClose }) {
   const [copiedField, setCopiedField] = useState('');
@@ -8,17 +8,19 @@ export default function SetupModal({ service, onClose }) {
 
   const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
   const webhookUrl = `${apiBase}/webhooks/alert`;
+  const slug = service.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'service';
+  const parsedUrl = new URL(webhookUrl);
+  const connectionUri = `${parsedUrl.protocol}//${slug}:${service.apiKey || 'cp_live_key'}@${parsedUrl.host}${parsedUrl.pathname}`;
 
-  const envSnippet = `CLOUDPULSE_WEBHOOK_URL=${webhookUrl}
-CLOUDPULSE_API_KEY=${service.apiKey || ''}
-CLOUDPULSE_SERVICE_NAME=${service.name}`;
+  const envSnippet = `CLOUDPULSE_URI=${connectionUri}
+CLOUDPULSE_WEBHOOK_URL=${webhookUrl}
+CLOUDPULSE_API_KEY=${service.apiKey || ''}`;
 
-  const agentPrompt = `Add CloudPulse error monitoring to this project using these environment variables from .env:
-- CLOUDPULSE_WEBHOOK_URL=${webhookUrl}
-- CLOUDPULSE_API_KEY=${service.apiKey || ''}
+  const agentPrompt = `Add CloudPulse error monitoring to this project using CLOUDPULSE_URI from .env:
+CLOUDPULSE_URI=${connectionUri}
 
-1. Add a GET /api/health endpoint returning HTTP 200 { status: "ok" }.
-2. In the global error handler (or unhandledRejection/5xx middleware), send a POST request to CLOUDPULSE_WEBHOOK_URL with header "x-api-key: $CLOUDPULSE_API_KEY" and JSON body: { "title": "<error summary>", "description": "<error message>", "severity": "P1-Critical" }.`;
+1. Add a GET /api/health endpoint returning HTTP 200 { "status": "ok" }.
+2. In the global error handler (5xx / unhandled errors), parse CLOUDPULSE_URI (username=service, password=apiKey) and POST to its origin+pathname with header "Authorization: Basic <base64(username:password)>" (or "x-api-key: <password>") and JSON body: { "title": "<error summary>", "description": "<error message>", "severity": "P1-Critical" }.`;
 
   const copyText = async (label, value) => {
     await navigator.clipboard.writeText(value);
@@ -39,21 +41,50 @@ CLOUDPULSE_SERVICE_NAME=${service.name}`;
           Setup Project: {service.name}
         </h2>
 
+        <div className="notes-grid">
+          <div className="form-group">
+            <label>Username (Service Slug)</label>
+            <input type="text" readOnly value={slug} />
+          </div>
+          <div className="form-group">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <Key size={13} /> Password (API Key)
+              </label>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ padding: '2px 7px', fontSize: '0.72rem' }}
+                onClick={() => copyText('key', service.apiKey || '')}
+              >
+                {copiedField === 'key' ? <Check size={12} /> : <Copy size={12} />}
+                {copiedField === 'key' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <input type="text" readOnly value={service.apiKey || 'Re-seed to generate key'} />
+          </div>
+        </div>
+
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Key size={13} /> Service API Key
+              <Link2 size={13} /> Connection URI (MongoDB-style)
             </label>
             <button
               type="button"
               className="btn-ghost"
-              onClick={() => copyText('key', service.apiKey || '')}
+              onClick={() => copyText('uri', connectionUri)}
             >
-              {copiedField === 'key' ? <Check size={13} /> : <Copy size={13} />}
-              {copiedField === 'key' ? ' Copied' : ' Copy Key'}
+              {copiedField === 'uri' ? <Check size={13} /> : <Copy size={13} />}
+              {copiedField === 'uri' ? 'Copied' : 'Copy URI'}
             </button>
           </div>
-          <input type="text" readOnly value={service.apiKey || 'Re-seed or create service to generate key'} />
+          <input
+            type="text"
+            readOnly
+            value={connectionUri}
+            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.78rem' }}
+          />
         </div>
 
         <div className="form-group">
@@ -65,10 +96,15 @@ CLOUDPULSE_SERVICE_NAME=${service.name}`;
               onClick={() => copyText('env', envSnippet)}
             >
               {copiedField === 'env' ? <Check size={13} /> : <Copy size={13} />}
-              {copiedField === 'env' ? ' Copied' : ' Copy .env'}
+              {copiedField === 'env' ? 'Copied' : 'Copy .env'}
             </button>
           </div>
-          <textarea rows={3} readOnly value={envSnippet} style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.78rem' }} />
+          <textarea
+            rows={3}
+            readOnly
+            value={envSnippet}
+            style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.76rem' }}
+          />
         </div>
 
         <div className="form-group">
@@ -80,10 +116,10 @@ CLOUDPULSE_SERVICE_NAME=${service.name}`;
               onClick={() => copyText('prompt', agentPrompt)}
             >
               {copiedField === 'prompt' ? <Check size={13} /> : <Copy size={13} />}
-              {copiedField === 'prompt' ? ' Copied' : ' Copy Prompt'}
+              {copiedField === 'prompt' ? 'Copied' : 'Copy Prompt'}
             </button>
           </div>
-          <textarea rows={6} readOnly value={agentPrompt} style={{ fontSize: '0.8rem' }} />
+          <textarea rows={5} readOnly value={agentPrompt} style={{ fontSize: '0.79rem' }} />
         </div>
 
         <div className="modal-actions">
