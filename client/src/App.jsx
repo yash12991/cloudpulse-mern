@@ -521,6 +521,18 @@ export default function App() {
                         <span className="latency-pill">{svc.lastResponseTimeMs}ms</span>
                       )}
                     </div>
+                    {svc.subServices && svc.subServices.length > 0 && (
+                      <div className="subservice-row">
+                        {svc.subServices.map((sub) => (
+                          <span
+                            key={sub.name}
+                            className={`subservice-pill ${['ok', 'up', 'operational'].includes(sub.status.toLowerCase()) ? 'ok' : 'down'}`}
+                          >
+                            {sub.name}: {sub.status}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}

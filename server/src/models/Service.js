@@ -25,6 +25,16 @@ const serviceSchema = new mongoose.Schema(
     lastCheckedAt: { type: Date, default: null },
     lastWebhookAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },
+    subServices: {
+      type: [
+        {
+          name: { type: String, required: true },
+          status: { type: String, default: 'ok' },
+          _id: false,
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

@@ -1043,3 +1043,30 @@ textarea:focus {
     width: 100%;
   }
 }
+
+.subservice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.subservice-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.subservice-pill.ok {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.subservice-pill.down {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+}

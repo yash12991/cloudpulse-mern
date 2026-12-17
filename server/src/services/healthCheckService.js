@@ -15,6 +15,7 @@ export async function checkSingleService(service) {
   let ok = false;
   let statusCode = 0;
   let errorDetail = '';
+  let subServices = [];
 
   try {
     const response = await fetch(service.healthUrl, {
@@ -24,7 +25,24 @@ export async function checkSingleService(service) {
     });
     statusCode = response.status;
     ok = response.ok;
-    if (!ok) {
+
+    const contentType = response.headers?.get?.('content-type') || '';
+    if (contentType.includes('application/json') && typeof response.json === 'function') {
+      const body = await response.json().catch(() => null);
+      if (body && body.services && typeof body.services === 'object') {
+        subServices = Object.entries(body.services).map(([name, val]) => ({
+          name,
+          status: String(val),
+        }));
+        const failingSub = subServices.find((s) => !['ok', 'up', 'operational'].includes(s.status.toLowerCase()));
+        if (failingSub) {
+          ok = false;
+          errorDetail = `Sub-service "${failingSub.name}" reported ${failingSub.status}`;
+        }
+      }
+    }
+
+    if (!ok && !errorDetail) {
       errorDetail = `Endpoint returned HTTP ${statusCode}`;
     }
   } catch (err) {
@@ -36,6 +54,7 @@ export async function checkSingleService(service) {
   await Service.findByIdAndUpdate(service._id, {
     lastCheckedAt: new Date(),
     lastResponseTimeMs: responseTimeMs,
+    ...(subServices.length > 0 ? { subServices } : {}),
   });
 
   const existingAutoIncident = await Incident.findOne({
