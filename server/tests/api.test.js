@@ -6,8 +6,10 @@ import request from 'supertest';
 import app from '../src/app.js';
 import Incident from '../src/models/Incident.js';
 import Service from '../src/models/Service.js';
+import User from '../src/models/User.js';
 
 let mongoServer;
+let authToken;
 
 before(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -20,14 +22,37 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([Service.deleteMany({}), Incident.deleteMany({})]);
+  await Promise.all([Service.deleteMany({}), Incident.deleteMany({}), User.deleteMany({})]);
+  const res = await request(app)
+    .post('/api/auth/register')
+    .send({ name: 'Test Engineer', email: 'test@cloudpulse.dev', password: 'password123' })
+    .expect(201);
+  authToken = res.body.token;
 });
 
 describe('API', () => {
   it('GET /api/health returns an ok status', async () => {
     const response = await request(app).get('/api/health').expect(200);
-
     assert.equal(response.body.status, 'ok');
+  });
+
+  it('registers, logs in, and rejects unauthenticated write requests', async () => {
+    await request(app)
+      .post('/api/services')
+      .send({ name: 'Unauth Service', ownerTeam: 'Core' })
+      .expect(401);
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'test@cloudpulse.dev', password: 'password123' })
+      .expect(200);
+    assert.ok(loginRes.body.token);
+
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${loginRes.body.token}`)
+      .expect(200);
+    assert.equal(meRes.body.user.email, 'test@cloudpulse.dev');
   });
 
   it('creates a service and rejects duplicate names', async () => {
@@ -37,11 +62,19 @@ describe('API', () => {
       environment: 'production',
     };
 
-    const created = await request(app).post('/api/services').send(service).expect(201);
+    const created = await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(service)
+      .expect(201);
     assert.equal(created.body.name, service.name);
     assert.equal(created.body.status, 'Operational');
 
-    const duplicate = await request(app).post('/api/services').send(service).expect(409);
+    const duplicate = await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(service)
+      .expect(409);
     assert.match(duplicate.body.message, /duplicate/i);
   });
 
@@ -50,6 +83,7 @@ describe('API', () => {
 
     const response = await request(app)
       .post('/api/incidents')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({
         title: 'Payment failures',
         description: 'Payments are failing.',
@@ -78,6 +112,7 @@ describe('API', () => {
 
     const response = await request(app)
       .patch(`/api/incidents/${incident.id}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ status: 'Resolved' })
       .expect(200);
 
@@ -87,19 +122,32 @@ describe('API', () => {
   });
 
   it('returns 400 for missing required fields', async () => {
-    await request(app).post('/api/services').send({ name: 'Payments API' }).expect(400);
+    await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ name: 'Payments API' })
+      .expect(400);
     const service = await Service.create({ name: 'Payments API', ownerTeam: 'Payments' });
-    await request(app).post('/api/incidents').send({ service: service.id }).expect(400);
+    await request(app)
+      .post('/api/incidents')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ service: service.id })
+      .expect(400);
   });
 
   it('returns 400 for an invalid ObjectId', async () => {
-    await request(app).patch('/api/incidents/not-an-object-id').send({ status: 'Resolved' }).expect(400);
+    await request(app)
+      .patch('/api/incidents/not-an-object-id')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ status: 'Resolved' })
+      .expect(400);
   });
 
   it('transitions Open -> Investigating -> Resolved and clears resolvedAt when reopened', async () => {
     const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
     const created = await request(app)
       .post('/api/incidents')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({
         title: 'Token timeout',
         description: 'OAuth requests timing out.',
@@ -113,6 +161,7 @@ describe('API', () => {
 
     const investigating = await request(app)
       .patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ status: 'Investigating' })
       .expect(200);
     assert.equal(investigating.body.status, 'Investigating');
@@ -120,6 +169,7 @@ describe('API', () => {
 
     const resolved = await request(app)
       .patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ status: 'Resolved' })
       .expect(200);
     assert.equal(resolved.body.status, 'Resolved');
@@ -128,6 +178,7 @@ describe('API', () => {
 
     const reopened = await request(app)
       .patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ status: 'Investigating' })
       .expect(200);
     assert.equal(reopened.body.status, 'Investigating');
@@ -135,7 +186,7 @@ describe('API', () => {
     assert.equal((await Service.findById(service.id)).status, 'Degraded');
   });
 
-  it('filters GET /api/incidents by status, severity, service, and search', async () => {
+  it('filters GET /api/incidents by status, severity, service, search, and pagination', async () => {
     const auth = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
     const billing = await Service.create({ name: 'Billing', ownerTeam: 'Payments' });
 
@@ -217,7 +268,10 @@ describe('API', () => {
       severity: 'P1-Critical',
     });
 
-    const res = await request(app).delete(`/api/services/${service.id}`).expect(400);
+    const res = await request(app)
+      .delete(`/api/services/${service.id}`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(400);
     assert.match(res.body.message, /cannot delete/i);
     assert.ok(await Service.findById(service.id));
   });
@@ -231,7 +285,10 @@ describe('API', () => {
       severity: 'P1-Critical',
     });
 
-    await request(app).delete(`/api/incidents/${incident.id}`).expect(200);
+    await request(app)
+      .delete(`/api/incidents/${incident.id}`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .expect(200);
     assert.equal((await Service.findById(service.id)).status, 'Operational');
   });
 
@@ -239,6 +296,7 @@ describe('API', () => {
     const service = await Service.create({ name: 'Auth API', ownerTeam: 'Security' });
     const created = await request(app)
       .post('/api/incidents')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({
         title: 'DB slow',
         description: 'High query latency',
@@ -254,6 +312,7 @@ describe('API', () => {
 
     const toggled = await request(app)
       .patch(`/api/incidents/${created.body._id}/runbook/${stepId}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ completed: true })
       .expect(200);
 
@@ -262,10 +321,15 @@ describe('API', () => {
   });
 
   it('rejects malformed request bodies with 400', async () => {
-    await request(app).post('/api/services').send({ name: '   ', ownerTeam: 'Core' }).expect(400);
+    await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ name: '   ', ownerTeam: 'Core' })
+      .expect(400);
     const service = await Service.create({ name: 'Core API', ownerTeam: 'Core' });
     await request(app)
       .post('/api/incidents')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({
         title: 'Bad steps',
         description: 'Invalid runbookSteps type',
@@ -286,7 +350,10 @@ describe('API', () => {
     const originalFetch = globalThis.fetch;
     try {
       globalThis.fetch = async () => ({ ok: false, status: 503 });
-      const failRes = await request(app).post('/api/services/health-check').expect(200);
+      const failRes = await request(app)
+        .post('/api/services/health-check')
+        .set('Authorization', `Bearer ${authToken}`)
+        .expect(200);
       assert.equal(failRes.body.checked, 1);
       assert.equal(failRes.body.results[0].ok, false);
       assert.equal(failRes.body.results[0].status, 'Outage');
@@ -295,7 +362,10 @@ describe('API', () => {
       assert.equal(openIncidents.length, 1);
 
       globalThis.fetch = async () => ({ ok: true, status: 200 });
-      const recoverRes = await request(app).post('/api/services/health-check').expect(200);
+      const recoverRes = await request(app)
+        .post('/api/services/health-check')
+        .set('Authorization', `Bearer ${authToken}`)
+        .expect(200);
       assert.equal(recoverRes.body.results[0].ok, true);
       assert.equal(recoverRes.body.results[0].status, 'Operational');
     } finally {
@@ -306,6 +376,7 @@ describe('API', () => {
   it('connects any GitHub repo via POST /api/services/connect-github', async () => {
     await request(app)
       .post('/api/services/connect-github')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ repoUrl: 'not-a-valid-repo' })
       .expect(400);
 
@@ -314,6 +385,7 @@ describe('API', () => {
       globalThis.fetch = async () => ({ ok: true, status: 200 });
       const res = await request(app)
         .post('/api/services/connect-github')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ repoUrl: 'https://github.com/yash12991/ExTrackify' })
         .expect(201);
 
@@ -324,5 +396,28 @@ describe('API', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('accepts external repo alerts via POST /api/webhooks/alert', async () => {
+    await Service.create({ name: 'ExTrackify (Prod)', ownerTeam: 'Yash' });
+
+    await request(app)
+      .post('/api/webhooks/alert')
+      .send({ serviceName: 'ExTrackify (Prod)', title: 'Test', description: 'Test' })
+      .expect(401);
+
+    const res = await request(app)
+      .post('/api/webhooks/alert')
+      .set('x-webhook-secret', 'cloudpulse-webhook-secret')
+      .send({
+        serviceName: 'ExTrackify (Prod)',
+        title: 'Unhandled 500 on /api/expenses',
+        description: 'MongoDB timeout in production',
+        severity: 'P1-Critical',
+      })
+      .expect(201);
+
+    assert.equal(res.body.severity, 'P1-Critical');
+    assert.equal((await Service.findOne({ name: 'ExTrackify (Prod)' })).status, 'Outage');
   });
 });

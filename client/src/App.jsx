@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Flame,
+  LogIn,
+  LogOut,
   Plus,
   RefreshCw,
   Search,
@@ -14,6 +16,7 @@ import {
 import { api } from './api/client';
 import IncidentModal from './components/IncidentModal';
 import ServiceModal from './components/ServiceModal';
+import AuthModal from './components/AuthModal';
 import IncidentCard from './components/IncidentCard';
 
 const DEFAULT_FILTERS = {
@@ -44,6 +47,15 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cloudpulse_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const showToast = (msg) => {
     setToast(msg);
@@ -99,6 +111,29 @@ export default function App() {
       active = false;
     };
   }, [filters]);
+
+  const handleAuthSuccess = async (mode, payload) => {
+    const data = mode === 'login' ? await api.login(payload) : await api.register(payload);
+    localStorage.setItem('cloudpulse_token', data.token);
+    localStorage.setItem('cloudpulse_user', JSON.stringify(data.user));
+    setUser(data.user);
+    showToast(`Signed in as ${data.user.name}`);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('cloudpulse_token');
+    localStorage.removeItem('cloudpulse_user');
+    setUser(null);
+    showToast('Signed out');
+  };
+
+  const requireSignedIn = (action) => {
+    if (!user) {
+      setShowAuthModal(true);
+      return;
+    }
+    action();
+  };
 
   const handleCreateService = async (payload) => {
     await api.createService(payload);
@@ -234,24 +269,39 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            {user ? (
+              <button type="button" className="btn-ghost" onClick={handleLogout} title="Sign out">
+                <LogOut size={15} />
+                {user.name}
+              </button>
+            ) : (
+              <button type="button" className="btn-secondary" onClick={() => setShowAuthModal(true)}>
+                <LogIn size={16} />
+                Sign In
+              </button>
+            )}
             <button
               type="button"
               className="btn-secondary"
-              onClick={handleRunHealthChecks}
+              onClick={() => requireSignedIn(handleRunHealthChecks)}
               disabled={checkingHealth || services.length === 0}
               title="Ping all services with a Health Check URL"
             >
               <RefreshCw size={16} />
               {checkingHealth ? 'Checking…' : 'Run Health Checks'}
             </button>
-            <button type="button" className="btn-secondary" onClick={() => setShowServiceModal(true)}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => requireSignedIn(() => setShowServiceModal(true))}
+            >
               <Server size={16} />
               Register Service
             </button>
             <button
               type="button"
               className="btn-primary"
-              onClick={() => setShowIncidentModal(true)}
+              onClick={() => requireSignedIn(() => setShowIncidentModal(true))}
               disabled={services.length === 0}
               title={services.length === 0 ? 'Register a service first' : 'Report a new incident'}
             >
@@ -521,6 +571,14 @@ export default function App() {
           onClose={() => setShowServiceModal(false)}
           onCreate={handleCreateService}
           onConnectGithub={handleConnectGithub}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={handleAuthSuccess}
         />
       )}
     </div>

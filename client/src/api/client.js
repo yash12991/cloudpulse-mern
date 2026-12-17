@@ -1,8 +1,13 @@
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 async function request(path, options = {}) {
+  const token = localStorage.getItem('cloudpulse_token');
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
     ...options,
   });
 
@@ -14,6 +19,10 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  me: () => request('/auth/me'),
+
   getServices: () => request('/services'),
   createService: (payload) =>
     request('/services', { method: 'POST', body: JSON.stringify(payload) }),

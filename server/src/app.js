@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import serviceRoutes from './routes/serviceRoutes.js';
 import incidentRoutes from './routes/incidentRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import webhookRoutes from './routes/webhookRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -30,8 +32,10 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'cloudpulse-api' });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/incidents', incidentRoutes);
+app.use('/api/webhooks', webhookRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

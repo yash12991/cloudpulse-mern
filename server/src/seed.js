@@ -1,15 +1,24 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import { connectDB } from './config/db.js';
 import Service from './models/Service.js';
 import Incident from './models/Incident.js';
+import User from './models/User.js';
 import { syncServiceHealth } from './services/healthSyncService.js';
 
 async function seed() {
   await connectDB();
 
-  await Incident.deleteMany({});
-  await Service.deleteMany({});
+  await Promise.all([Incident.deleteMany({}), Service.deleteMany({}), User.deleteMany({})]);
+
+  const demoPasswordHash = await bcrypt.hash('password123', 10);
+  await User.create({
+    name: 'Yash Sonawane',
+    email: 'demo@cloudpulse.dev',
+    passwordHash: demoPasswordHash,
+    role: 'admin',
+  });
 
   const services = await Service.insertMany([
     {
@@ -83,7 +92,7 @@ async function seed() {
 
   await Promise.all(services.map((s) => syncServiceHealth(s._id)));
 
-  console.log('Seeded 4 services and 3 incidents with synced health statuses.');
+  console.log('Seeded demo user (demo@cloudpulse.dev), 4 services, and 3 incidents.');
   await mongoose.disconnect();
 }
 
