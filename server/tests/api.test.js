@@ -475,6 +475,12 @@ describe('API', () => {
     assert.equal((await Service.findById(svc._id)).status, 'Outage');
 
     const basicToken = Buffer.from(`extrackify-prod:${svc.apiKey}`).toString('base64');
+    const connectRes = await request(app)
+      .post('/api/webhooks/connect')
+      .set('Authorization', `Basic ${basicToken}`)
+      .expect(200);
+    assert.equal(connectRes.body.connected, true);
+
     await request(app)
       .post('/api/webhooks/alert')
       .set('Authorization', `Basic ${basicToken}`)

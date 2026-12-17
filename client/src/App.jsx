@@ -133,7 +133,14 @@ export default function App() {
       setServices([]);
       setIncidents([]);
       setLoading(false);
+      return undefined;
     }
+    if (!user) return undefined;
+
+    const interval = setInterval(() => {
+      loadDashboard();
+    }, 15000);
+    return () => clearInterval(interval);
   }, [user, authChecking, loadDashboard]);
 
   const handleAuthSuccess = async (mode, payload) => {

@@ -5,50 +5,66 @@ import { syncServiceHealth } from '../services/healthSyncService.js';
 
 const router = Router();
 
+async function resolveServiceFromHeaders(req, serviceName) {
+  let apiKey = req.headers['x-api-key'];
+  const authHeader = req.headers.authorization || '';
+  if (!apiKey && authHeader.startsWith('Basic ')) {
+    const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
+    const colonIdx = decoded.indexOf(':');
+    if (colonIdx !== -1) {
+      apiKey = decoded.slice(colonIdx + 1);
+    }
+  }
+
+  const webhookSecret = req.headers['x-webhook-secret'];
+  const expectedSecret = process.env.WEBHOOK_SECRET || 'cloudpulse-webhook-secret';
+
+  if (typeof apiKey === 'string' && apiKey.trim()) {
+    const service = await Service.findOne({ apiKey: apiKey.trim() });
+    if (!service) return { error: { status: 401, message: 'Invalid service API key.' } };
+    return { service };
+  }
+
+  if (webhookSecret === expectedSecret) {
+    if (!serviceName) {
+      return { error: { status: 400, message: 'serviceName is required when using x-webhook-secret.' } };
+    }
+    const service = await Service.findOne({ name: serviceName });
+    if (!service) return { error: { status: 404, message: `Service "${serviceName}" not found.` } };
+    return { service };
+  }
+
+  return { error: { status: 401, message: 'Valid x-api-key or x-webhook-secret header required.' } };
+}
+
+/**
+ * Handshake endpoint so a connected project can mark itself Connected on startup
+ * without creating an incident.
+ */
+router.post('/connect', async (req, res, next) => {
+  try {
+    const { service, error } = await resolveServiceFromHeaders(req, req.body?.serviceName);
+    if (error) return res.status(error.status).json({ message: error.message });
+
+    await Service.findByIdAndUpdate(service._id, { lastWebhookAt: new Date() });
+    return res.json({ connected: true, service: service.name });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 /**
  * Receive automated alerts from external repositories or monitoring tools.
- * Supports:
- * - HTTP Basic Auth (`Authorization: Basic base64(service:apiKey)`) via CloudPulse Connection URI
- * - Per-service `x-api-key` header
- * - Shared `x-webhook-secret` header
  */
 router.post('/alert', async (req, res, next) => {
   try {
-    let apiKey = req.headers['x-api-key'];
-    const authHeader = req.headers.authorization || '';
-    if (!apiKey && authHeader.startsWith('Basic ')) {
-      const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
-      const colonIdx = decoded.indexOf(':');
-      if (colonIdx !== -1) {
-        apiKey = decoded.slice(colonIdx + 1);
-      }
-    }
-
-    const webhookSecret = req.headers['x-webhook-secret'];
-    const expectedSecret = process.env.WEBHOOK_SECRET;
-
     const { serviceName, title, description, severity = 'P2-High' } = req.body;
     if (!title || !description) {
       return res.status(400).json({ message: 'title and description are required.' });
     }
 
-    let service = null;
-    if (typeof apiKey === 'string' && apiKey.trim()) {
-      service = await Service.findOne({ apiKey: apiKey.trim() });
-      if (!service) {
-        return res.status(401).json({ message: 'Invalid service API key.' });
-      }
-    } else if (expectedSecret && webhookSecret === expectedSecret) {
-      if (!serviceName) {
-        return res.status(400).json({ message: 'serviceName is required when using x-webhook-secret.' });
-      }
-      service = await Service.findOne({ name: serviceName });
-      if (!service) {
-        return res.status(404).json({ message: `Service "${serviceName}" not found.` });
-      }
-    } else {
-      return res.status(401).json({ message: 'Valid x-api-key or x-webhook-secret header required.' });
-    }
+    const { service, error } = await resolveServiceFromHeaders(req, serviceName);
+    if (error) return res.status(error.status).json({ message: error.message });
 
     const incident = await Incident.create({
       user: service.user,
