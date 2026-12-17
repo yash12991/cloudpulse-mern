@@ -166,15 +166,17 @@ export default function App() {
   };
 
   const handleCreateService = async (payload) => {
-    await api.createService(payload);
+    const svc = await api.createService(payload);
     await loadDashboard();
-    showToast(`Service "${payload.name}" registered`);
+    setSetupService(svc);
+    showToast(`Project "${payload.name}" created — copy your .env & AI prompt`);
   };
 
   const handleConnectGithub = async (payload) => {
     const svc = await api.connectGithubRepo(payload);
     await loadDashboard();
-    showToast(`Connected GitHub repo "${svc.name}"`);
+    setSetupService(svc);
+    showToast(`Connected "${svc.name}" — copy your .env & AI prompt`);
   };
 
   const handleDeleteService = async (id, name) => {
@@ -354,7 +356,7 @@ export default function App() {
               onClick={() => requireSignedIn(() => setShowServiceModal(true))}
             >
               <Server size={16} />
-              Register Service
+              Setup Project
             </button>
             <button
               type="button"
@@ -436,7 +438,17 @@ export default function App() {
           )}
 
           {services.length === 0 ? (
-            <p className="empty-state">No services registered yet. Add your first service to start tracking.</p>
+            <div className="empty-state">
+              <p>No projects connected yet.</p>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setShowServiceModal(true)}
+              >
+                <Plus size={16} />
+                Setup Your First Project
+              </button>
+            </div>
           ) : (
             <ul className="service-list">
               {services.map((svc) => {

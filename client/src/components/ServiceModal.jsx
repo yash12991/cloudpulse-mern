@@ -63,7 +63,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
       }}
     >
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
-        <h2 id="service-modal-title">Register service</h2>
+        <h2 id="service-modal-title">Setup Project</h2>
         {error && <div className="error-banner" role="alert">{error}</div>}
 
         <div className="form-group">
@@ -144,7 +144,7 @@ export default function ServiceModal({ isOpen, onClose, onCreate, onConnectGithu
               Cancel
             </button>
             <button className="btn-primary" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving…' : 'Register service'}
+              {isSubmitting ? 'Creating…' : 'Create & Get API Key'}
             </button>
           </div>
         </form>
